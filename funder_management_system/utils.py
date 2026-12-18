@@ -432,7 +432,9 @@ def validate_fundraising_admin(doc, method):
 		return True
 
 	new_roles = set([r.role for r in doc.roles] or [])
-	if doc.is_fundraising_admin and fundraising_admin_role not in new_roles:
+	# "Is Fundraising Admin" is a custom field added on migrate. Until then (a site that
+	# has been installed but not yet migrated) it does not exist and counts as unchecked.
+	if doc.get("is_fundraising_admin") and fundraising_admin_role not in new_roles:
 		frappe.msgprint(
 			_("You cannot remove the Fundraising Admin role while 'Is Fundraising Admin' is checked."),
 			indicator="red",

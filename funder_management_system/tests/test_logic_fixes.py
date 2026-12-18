@@ -801,11 +801,47 @@ class TestReminders(IntegrationTestCase):
 class TestUsersPermissionsAndLeads(IntegrationTestCase):
 	"""Findings 20-24."""
 
+	created_users: list = []
+
+	@classmethod
+	def setUpClass(cls):
+		# Registered first, so it runs last: after the rollback of everything else.
+		cls.addClassCleanup(cls.remove_created_users)
+		super().setUpClass()
+
+	@classmethod
+	def remove_created_users(cls):
+		"""Some of the code under test commits, which would leave the test users behind.
+
+		Left-over users count towards the site's user cap, so they are removed for good.
+		"""
+		for name in cls.created_users:
+			if frappe.db.exists("User", name):
+				frappe.delete_doc("User", name, force=True, ignore_permissions=True)
+		cls.created_users.clear()
+		frappe.db.commit()
+
+	def setUp(self):
+		super().setUp()
+		# Room to create users whatever the site already holds. test_20 sets its own cap.
+		original = frappe.local.conf.get("max_users")
+		frappe.local.conf["max_users"] = self.enabled_users() + 100
+		self.addCleanup(self.set_user_cap, original)
+
+	@staticmethod
+	def set_user_cap(value):
+		if value is None:
+			frappe.local.conf.pop("max_users", None)
+		else:
+			frappe.local.conf["max_users"] = value
+
 	def make_user(self, enabled=1, roles=()):
+		email = f"fms-{uid().lower()}@example.com"
+		self.created_users.append(email)
 		user = frappe.get_doc(
 			{
 				"doctype": "User",
-				"email": f"fms-{uid().lower()}@example.com",
+				"email": email,
 				"first_name": "FMS Test",
 				"send_welcome_email": 0,
 				"enabled": enabled,
@@ -844,10 +880,7 @@ class TestUsersPermissionsAndLeads(IntegrationTestCase):
 			active.save(ignore_permissions=True)
 			self.assertEqual(frappe.db.get_value("User", active.name, "enabled"), 0)
 		finally:
-			if original is None:
-				frappe.local.conf.pop("max_users", None)
-			else:
-				frappe.local.conf["max_users"] = original
+			self.set_user_cap(original)
 
 	def test_21_migrate_keeps_web_forms_and_admin_settings(self):
 		from funder_management_system.utils import delete_web_from, update_settings
@@ -957,6 +990,23 @@ class TestUsersPermissionsAndLeads(IntegrationTestCase):
 				{"parent": "Organisation Lead", "role": "Donor Acquisition View Access", "permlevel": 1},
 			)
 		)
+
+	def test_27_user_can_be_saved_before_the_admin_field_exists(self):
+		"""The "Is Fundraising Admin" field is added on migrate; a User save must not need it."""
+		from funder_management_system.utils import validate_fundraising_admin
+
+		user = frappe.new_doc("User")
+		user.email = f"fms-{uid().lower()}@example.com"
+		user.__dict__.pop("is_fundraising_admin", None)
+		self.assertFalse(hasattr(user, "is_fundraising_admin"))
+
+		validate_fundraising_admin(user, "before_save")
+		self.assertEqual([r.role for r in user.roles], [])
+
+		# Where the field exists and is ticked, the role is still put back.
+		user.is_fundraising_admin = 1
+		validate_fundraising_admin(user, "before_save")
+		self.assertEqual([r.role for r in user.roles], ["Fundraising Admin"])
 
 	def test_24_an_organisation_can_be_confirmed_again(self):
 		from funder_management_system.donor_acquisition_management.doctype.organisation_lead.organisation_lead import (
