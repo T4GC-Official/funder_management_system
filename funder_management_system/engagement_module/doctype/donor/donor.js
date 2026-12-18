@@ -84,7 +84,11 @@ frappe.ui.form.on("Engagement Checklist", {
 
         let row = locals[cdt][cdn];  // Get the specific child table row
         let days_to_add = get_days_to_add(row.item_frequency);
-        let next_reminder_date = frappe.datetime.add_days(frappe.datetime.get_today(), days_to_add);
+        // No frequency means no recurring reminder, so no date is scheduled
+        // (the daily job treats it the same way).
+        let next_reminder_date = days_to_add
+            ? frappe.datetime.add_days(frappe.datetime.get_today(), days_to_add)
+            : null;
         frappe.model.set_value(cdt, cdn, "next_reminder_date", next_reminder_date);
         frm.refresh_field("engagement_checklist_table");  // Replace with your actual child table fieldname
     }

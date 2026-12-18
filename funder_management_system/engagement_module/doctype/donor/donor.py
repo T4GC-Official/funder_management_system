@@ -11,21 +11,27 @@ class Donor(Document):
 
 
 def send_engagement_checklist_item_reminders():
-	"""Send reminders for engagement checklist items due today and update next reminder dates."""
+	"""Send reminders for engagement checklist items that are due and set their next reminder date.
+
+	Items whose date has already passed are included, so a day on which the job did not
+	run (site down, scheduler paused) does not end the reminders for that item.
+	"""
 	today_date = getdate(today())
 
 	query = """
         SELECT d.name AS donor_name, d.owner, e.name AS item_name, e.item, e.next_reminder_date, e.item_frequency
         FROM `tabDonor` d
-        JOIN `tabEngagement Checklist` e ON e.parent = d.name
-        WHERE e.next_reminder_date = %s
+        JOIN `tabEngagement Checklist` e ON e.parent = d.name AND e.parenttype = 'Donor'
+        WHERE e.next_reminder_date IS NOT NULL AND e.next_reminder_date <= %s
     """
 
 	due_items = frappe.db.sql(query, (today_date,), as_dict=True)
 
 	# Process due items
 	for item in due_items:
-		next_reminder_date = calculate_next_reminder_date(item["next_reminder_date"], item["item_frequency"])
+		# Counted from today, so an overdue item gets one reminder and then moves on,
+		# instead of firing every day until it has caught up.
+		next_reminder_date = calculate_next_reminder_date(today_date, item["item_frequency"])
 
 		# Create system notification
 		create_system_notification(item["owner"], item["item"], item["donor_name"])
@@ -56,7 +62,11 @@ def create_system_notification(recipient, item, donor_name):
 
 
 def calculate_next_reminder_date(current_date, frequency):
-	"""Calculate the next reminder date based on the frequency."""
+	"""Calculate the next reminder date based on the frequency.
+
+	Returns None when no frequency is set: the item is then a one-off reminder and
+	is not scheduled again.
+	"""
 
 	if not current_date:
 		# Default to today's date if current_date is missing
@@ -73,10 +83,13 @@ def calculate_next_reminder_date(current_date, frequency):
 		"Yearly": 365,
 	}
 
-	next_reminder_date = add_days(current_date, frequency_mapping.get(frequency, 1))
+	if frequency not in frequency_mapping:
+		return None
+
+	next_reminder_date = add_days(current_date, frequency_mapping[frequency])
 
 	frappe.logger().info(
 		f"Calculated next_reminder_date: {next_reminder_date} for frequency: {frequency} (Current Date: {current_date})"
 	)
 
-	return next_reminder_date  # Default to +1 day
+	return next_reminder_date

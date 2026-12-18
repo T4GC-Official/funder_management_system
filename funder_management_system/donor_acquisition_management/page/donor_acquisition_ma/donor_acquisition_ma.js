@@ -4,7 +4,7 @@ frappe.pages['donor-acquisition-ma'].on_page_load = function(wrapper) {
 		title: 'Donor Acquisition Dashboard',
 		single_column: true,
 	});
-	
+
 
 	page.set_secondary_action('Refresh', () => {
 		filterWrapper.find('#generate-dashboard-btn').click();
@@ -16,11 +16,11 @@ frappe.pages['donor-acquisition-ma'].on_page_load = function(wrapper) {
 	page.add_inner_button('Budget vs Utilisation Report', () => {
 		frappe.set_route('query-report', 'Budget vs Utilisation Report');
 	}, 'Visit Reports');
-	
+
 	page.add_inner_button('Donor vs Utilisation Report', () => {
 		frappe.set_route('query-report', 'Donation vs Utilisation Report');
 	}, 'Visit Reports');
-	
+
 	page.add_inner_button('Budget Plan Report', () => {
 		frappe.set_route('query-report', 'Budget Plan Report');
 	}, 'Visit Reports');

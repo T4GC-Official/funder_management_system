@@ -1,5 +1,6 @@
 import frappe  # type: ignore
 from frappe.model.document import Document  # type: ignore
+from frappe.utils import now_datetime  # type: ignore
 
 # Copyright (c) 2025, Tech4Good Community and contributors
 
@@ -16,8 +17,8 @@ class OrganisationLead(Document):
 	#             frappe.throw("Cannot revert to 'New Lead' stage if the lead has already progressed to other stages.")
 
 
-@frappe.whitelist()
-def create_donor_from_lead(lead_name):
+@frappe.whitelist(methods=["POST"])
+def create_donor_from_lead(lead_name: str):
 	logger = frappe.logger("organisation_lead")
 	logger.info(f"Checking for existing Donor for Lead: {lead_name}")
 
@@ -25,10 +26,35 @@ def create_donor_from_lead(lead_name):
 		# Check if a Donor already exists for this lead
 		existing_donor = frappe.get_all("Donor", filters={"lead_name": lead_name}, pluck="name")
 		if existing_donor:
-			return {"status": "duplicate", "message": f"Donor already exists: {existing_donor[0]}"}
+			return {
+				"status": "duplicate",
+				"message": f"Donor already exists: {existing_donor[0]}",
+				"donor": existing_donor[0],
+			}
 
 		# Get Lead Document
 		lead_doc = frappe.get_doc("Organisation Lead", lead_name)
+
+		# A Donor is named after its organisation. If an earlier lead of the same
+		# organisation already became a Donor, this lead renews that Donor instead of
+		# failing on the duplicate name (which left the lead impossible to confirm).
+		if frappe.db.exists("Donor", lead_doc.lead_name):
+			donor_doc = frappe.get_doc("Donor", lead_doc.lead_name)
+			if donor_doc.donor_status != "Renewed Donor":
+				donor_doc.donor_status = "Renewed Donor"
+				donor_doc.append(
+					"table_donor_history",
+					{"donor_status": "Renewed Donor", "changed_on": now_datetime()},
+				)
+				donor_doc.save(ignore_permissions=True)
+				frappe.db.commit()
+
+			logger.info(f"Existing Donor {donor_doc.name} renewed from Lead: {lead_name}")
+			return {
+				"status": "existing",
+				"message": f"Donor already exists for this organisation: {donor_doc.name}",
+				"donor": donor_doc.name,
+			}
 
 		# Create New Donor
 		doc = frappe.new_doc("Donor")
@@ -52,7 +78,7 @@ def create_donor_from_lead(lead_name):
 		frappe.db.commit()
 
 		logger.info(f"Donor Entry Created for Lead: {lead_name}")
-		return {"status": "success", "message": f"Donor created from Lead: {lead_name}"}
+		return {"status": "success", "message": f"Donor created from Lead: {lead_name}", "donor": doc.name}
 
 	except Exception as e:
 		logger.error(f"Error creating donor: {str(e)}")

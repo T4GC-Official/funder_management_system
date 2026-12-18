@@ -121,25 +121,31 @@ def get_budget_sub_category_wise(financial_years=None):
 
 
 @frappe.whitelist()
-def get_budget_level_utilisation(financial_years=None):
+def get_budget_level_utilisation(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return default_chart_response(_("Yearly Budget Plan Utilisation"))
 
-	placeholders = ",".join(["%s"] * len(years))
+	# Expenses are summed per plan first (submitted ones only). Joining the expense rows
+	# directly would repeat each plan's budget once per expense and inflate "Planned".
 	results = frappe.db.sql(
-		f"""
+		"""
         SELECT
             bp.financial_year,
             SUM(bp.yearly_budget) AS yearly_budget,
             COALESCE(SUM(ei.utilised_amount), 0) AS total_utilised_amount
         FROM `tabBudget Plan` bp
-        LEFT JOIN `tabExpense Item` ei ON ei.budget_plan = bp.name
-        WHERE bp.docstatus = 1 AND bp.financial_year IN ({placeholders})
+        LEFT JOIN (
+            SELECT budget_plan, SUM(utilised_amount) AS utilised_amount
+            FROM `tabExpense Item`
+            WHERE docstatus = 1
+            GROUP BY budget_plan
+        ) ei ON ei.budget_plan = bp.name
+        WHERE bp.docstatus = 1 AND bp.financial_year IN %(years)s
         GROUP BY bp.financial_year
         ORDER BY bp.financial_year
     """,
-		tuple(years),
+		{"years": tuple(years)},
 		as_dict=True,
 	)
 
@@ -157,33 +163,39 @@ def get_budget_level_utilisation(financial_years=None):
 
 
 @frappe.whitelist()
-def get_budget_category_wise_utilisation(financial_years=None):
+def get_budget_category_wise_utilisation(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return default_chart_response(_("Budget Category Wise Utilisation"))
 
-	placeholders = ",".join(["%s"] * len(years))
-
+	# Utilisation and allocation are each totalled per category across every submitted
+	# plan of the selected years, then matched, so both sides cover the same plans.
 	result = frappe.db.sql(
-		f"""
+		"""
     SELECT
-    ei.category,
-    SUM(ei.utilised_amount) AS total_utilized_amount,
-    (
-        SELECT SUM(bb.sub_total)
+        utilised.category,
+        utilised.total_utilized_amount,
+        allocated.total_allocated_amount
+    FROM (
+        SELECT ei.category, SUM(ei.utilised_amount) AS total_utilized_amount
+        FROM `tabExpense Item` ei
+        JOIN `tabBudget Plan` bp ON ei.budget_plan = bp.name
+        WHERE bp.docstatus = 1
+        AND ei.docstatus = 1
+        AND bp.financial_year IN %(years)s
+        GROUP BY ei.category
+    ) utilised
+    LEFT JOIN (
+        SELECT bb.budget_category AS category, SUM(bb.sub_total) AS total_allocated_amount
         FROM `tabBudget Breakdown` bb
-        WHERE bb.budget_category = ei.category
-          AND bb.parent = ei.budget_plan
-    ) AS total_allocated_amount
-    FROM `tabExpense Item` ei
-    JOIN `tabBudget Plan` bp ON ei.budget_plan = bp.name
-    WHERE bp.docstatus = 1
-    AND ei.docstatus = 1
-    AND bp.financial_year IN ({placeholders})
-    GROUP BY ei.category
-    ORDER BY total_utilized_amount DESC
+        JOIN `tabBudget Plan` bp ON bb.parent = bp.name AND bb.parenttype = 'Budget Plan'
+        WHERE bp.docstatus = 1
+        AND bp.financial_year IN %(years)s
+        GROUP BY bb.budget_category
+    ) allocated ON allocated.category = utilised.category
+    ORDER BY utilised.total_utilized_amount DESC
     """,
-		tuple(years),
+		{"years": tuple(years)},
 		as_dict=True,
 	)
 

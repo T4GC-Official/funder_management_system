@@ -20,6 +20,6 @@ frappe.query_reports["Budget vs Utilisation Report"] = {
 		report.page.add_inner_button(__('Open Donation vs Utilisation Report'), function() {
 			frappe.set_route('query-report', 'Donation vs Utilisation Report');
         }, __('Reports'));
-		
+
     }
 };

@@ -23,39 +23,94 @@ from frappe.utils.user import get_users_with_role as _get_user_with_role
 
 not_allowed_in_permission_manager = ["DocType", "Patch Log", "Module Def", "Transaction Log"]
 
+# Roles this page manages besides the ones the current user created themselves.
+FMS_MANAGED_ROLES = [
+	"Fundraising Admin",
+	"Budget Planner",
+	"Budget Allocation Full Access",
+	"Budget Allocation View Access",
+	"Donor Acquisition Full Access",
+	"Donor Acquisition View Access",
+	"Donor Engagement Full Access",
+	"Donor Engagement View Access",
+	"Utilisation Module Full Access",
+	"Utilisation Module View Access",
+	"Org Toolkit Full Access",
+	"Org Toolkit View Access",
+	"To Do Access",
+	"Budget Plan Report Access",
+	"Budget vs Utilisation Report Access",
+	"Donation vs Utilisation Report Access",
+	"Cashflow Dashboard Access",
+	"Fundraising Dashboard Access",
+	"Donor Acquisition Dashboard Access",
+]
+
+
+def get_allowed_roles():
+	"""Roles the current user may manage here: the FMS roles and roles they created.
+
+	Only roles that actually exist and are enabled are returned.
+	"""
+	own_roles = frappe.get_all("Role", filters={"owner": frappe.session.user, "disabled": 0}, pluck="name")
+	candidates = list(dict.fromkeys(FMS_MANAGED_ROLES + own_roles))
+	return frappe.get_all("Role", filters={"name": ["in", candidates], "disabled": 0}, pluck="name")
+
+
+def validate_role(role):
+	"""The page only offers certain roles; refuse any other role sent straight to the server."""
+	if frappe.session.user == "Administrator":
+		return
+	if role not in get_allowed_roles():
+		frappe.throw(
+			_("You are not allowed to manage permissions for the role {0}").format(frappe.bold(role)),
+			frappe.PermissionError,
+		)
+
+
+def get_manageable_doctypes():
+	"""Doctypes whose permissions can be managed on this page: this app's own documents.
+
+	This is what the page's document picker offers. Framework doctypes such as User,
+	Role or the permission rules themselves are left out: rights on those would let an
+	admin lift every other limit this page applies.
+	"""
+	app_modules = frappe.get_all("Module Def", filters={"app_name": "funder_management_system"}, pluck="name")
+	return frappe.get_all(
+		"DocType",
+		filters={
+			"istable": 0,
+			"issingle": 0,
+			"module": ["in", app_modules],
+			"name": ["not in", [*not_allowed_in_permission_manager, "User Creation"]],
+		},
+		pluck="name",
+	)
+
+
+def validate_doctype(doctype):
+	"""Refuse a doctype the page does not offer when it is sent straight to the server."""
+	if frappe.session.user == "Administrator":
+		return
+	if doctype not in get_manageable_doctypes():
+		frappe.throw(
+			_("Permissions for {0} cannot be managed here").format(frappe.bold(doctype)),
+			frappe.PermissionError,
+		)
+
 
 @frappe.whitelist()
 def get_roles_and_doctypes():
 	frappe.only_for("Fundraising Admin")
 
-	active_domains = frappe.get_active_domains()
-
 	# Doctypes that can be assigned
-	doctypes = frappe.get_all(
-		"DocType",
-		filters={
-			"istable": 0,
-			"issingle": 0,
-			"name": ["not in", not_allowed_in_permission_manager],
-		},
-		or_filters={"restrict_to_domain": ["in", active_domains]},
-		fields=["name"],
-	)
+	doctypes = get_manageable_doctypes()
 
-	# Static allowed roles
-	base_roles = ["Fundraising Admin", "Budget Planner"]
+	# The FMS roles plus custom roles created by the current user
+	roles = get_allowed_roles()
 
-	# Custom roles created by the current user
-	custom_roles = frappe.get_all(
-		"Role", filters={"owner": frappe.session.user, "disabled": 0}, fields=["name"]
-	)
-
-	allowed_roles = base_roles + [r.name for r in custom_roles]
-
-	roles = frappe.get_all("Role", filters={"name": ["in", allowed_roles], "disabled": 0}, fields=["name"])
-
-	doctypes_list = [{"label": _(d["name"]), "value": d["name"]} for d in doctypes]
-	roles_list = [{"label": _(r["name"]), "value": r["name"]} for r in roles]
+	doctypes_list = [{"label": _(d), "value": d} for d in doctypes]
+	roles_list = [{"label": _(r), "value": r} for r in roles]
 
 	return {
 		"doctypes": sorted(doctypes_list, key=lambda d: d["label"].casefold()),
@@ -64,14 +119,17 @@ def get_roles_and_doctypes():
 
 
 @frappe.whitelist()
-def get_fms_roles(doctype, txt, searchfield, start, page_len, filters):
-	base_roles = ["Fundraising Admin", "Budget Planner"]
+def get_fms_roles(
+	doctype: str,
+	txt: str | None,
+	searchfield: str | None,
+	start: int,
+	page_len: int,
+	filters: dict | list | str | None,
+):
+	frappe.only_for("Fundraising Admin")
 
-	custom_roles = frappe.get_all(
-		"Role", filters={"owner": frappe.session.user, "disabled": 0}, fields=["name"]
-	)
-
-	all_roles = base_roles + [r.name for r in custom_roles]
+	all_roles = get_allowed_roles()
 	filtered = [r for r in all_roles if txt.lower() in r.lower()] if txt else all_roles
 
 	return [[r, r] for r in sorted(filtered)[start : start + page_len]]
@@ -82,18 +140,22 @@ def get_permissions(doctype: str | None = None, role: str | None = None):
 	frappe.only_for("Fundraising Admin")
 
 	if role:
+		validate_role(role)
 		out = get_all_perms(role)
 		if doctype:
 			out = [p for p in out if p.parent == doctype]
+		elif frappe.session.user != "Administrator":
+			# Only the rules that can be changed here are listed.
+			manageable = get_manageable_doctypes()
+			out = [p for p in out if p.parent in manageable]
 
 	else:
+		validate_doctype(doctype)
 		filters = {"parent": doctype}
 
-		# Allow Fundraising Admin and their created roles
+		# Allow the FMS roles and the roles the user created
 		if frappe.session.user != "Administrator":
-			allowed_roles = ["Fundraising Admin", "Budget Planner"]
-			custom_roles = frappe.get_all("Role", filters={"owner": frappe.session.user}, pluck="name")
-			filters["role"] = ["in", allowed_roles + custom_roles]
+			filters["role"] = ["in", get_allowed_roles()]
 
 		out = frappe.get_all("Custom DocPerm", fields="*", filters=filters, order_by="permlevel")
 
@@ -119,13 +181,22 @@ def get_permissions(doctype: str | None = None, role: str | None = None):
 
 
 @frappe.whitelist()
-def add(parent, role, permlevel):
+def add(parent: str, role: str, permlevel: int | str):
 	frappe.only_for("Fundraising Admin")
+	validate_doctype(parent)
+	validate_role(role)
 	add_permission(parent, role, permlevel, ignore_permissions=True)
 
 
 @frappe.whitelist()
-def update(doctype: str, role: str, permlevel: int, ptype: str, value=None, if_owner=0) -> str | None:
+def update(
+	doctype: str,
+	role: str,
+	permlevel: int,
+	ptype: str,
+	value: str | int | None = None,
+	if_owner: str | int = 0,
+) -> str | None:
 	"""Update role permission params.
 
 	Args:
@@ -143,6 +214,8 @@ def update(doctype: str, role: str, permlevel: int, ptype: str, value=None, if_o
 		frappe.clear_cache(doctype=doctype)
 
 	frappe.only_for("Fundraising Admin")
+	validate_doctype(doctype)
+	validate_role(role)
 
 	if ptype == "report" and value == "1" and if_owner == "1":
 		frappe.throw(_("Cannot set 'Report' permission if 'Only If Creator' permission is set"))
@@ -158,8 +231,10 @@ def update(doctype: str, role: str, permlevel: int, ptype: str, value=None, if_o
 
 
 @frappe.whitelist()
-def remove(doctype, role, permlevel, if_owner=0):
+def remove(doctype: str, role: str, permlevel: int | str, if_owner: str | int = 0):
 	frappe.only_for("Fundraising Admin")
+	validate_doctype(doctype)
+	validate_role(role)
 	setup_custom_perms(doctype)
 	custom_docperms = frappe.db.get_values(
 		"Custom DocPerm", {"parent": doctype, "role": role, "permlevel": permlevel, "if_owner": if_owner}
@@ -174,21 +249,24 @@ def remove(doctype, role, permlevel, if_owner=0):
 
 
 @frappe.whitelist()
-def reset(doctype):
+def reset(doctype: str):
 	frappe.only_for("Fundraising Admin")
+	validate_doctype(doctype)
 	reset_perms(doctype)
 	clear_permissions_cache(doctype)
 
 
 @frappe.whitelist()
-def get_users_with_role(role):
+def get_users_with_role(role: str):
 	frappe.only_for("Fundraising Admin")
+	validate_role(role)
 	return _get_user_with_role(role)
 
 
 @frappe.whitelist()
-def get_standard_permissions(doctype):
+def get_standard_permissions(doctype: str):
 	frappe.only_for("Fundraising Admin")
+	validate_doctype(doctype)
 	meta = frappe.get_meta(doctype)
 	if meta.custom:
 		doc = frappe.get_doc("DocType", doctype)

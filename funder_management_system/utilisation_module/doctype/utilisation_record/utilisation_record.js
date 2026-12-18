@@ -144,7 +144,7 @@ frappe.ui.form.on("Utilisation Record", {
                 frm.budget_sub_category_map[doc.budget_sub_category] = doc.name;
                 return doc.budget_sub_category;
             }).join("\n");
-            
+
             frm.set_df_property("budget_sub_category", "options", options || "");
         });
     },

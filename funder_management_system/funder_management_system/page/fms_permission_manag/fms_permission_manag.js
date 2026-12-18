@@ -30,7 +30,7 @@ frappe.PermissionEngine = class PermissionEngine {
 
 	make() {
 		this.make_reset_button();
-	
+
 		frappe.call({
 			method: "funder_management_system.funder_management_system.page.fms_permission_manag.fms_permission_manag.get_roles_and_doctypes",
 		}).then((res) => {
@@ -38,11 +38,11 @@ frappe.PermissionEngine = class PermissionEngine {
 			this.setup_page();
 		});
 	}
-	
+
 	setup_page() {
 		const roles = this.options.roles || [];
 		const doctypes = this.options.doctypes || [];
-	
+
 		// Doctype dropdown
 		this.doctype_select = this.wrapper.page.add_field({
 			fieldname: "doctype_select",
@@ -69,7 +69,7 @@ frappe.PermissionEngine = class PermissionEngine {
 				frappe.set_route("fms-permission-manag", this.get_value());
 			},
 		});
-	
+
 		// Role Link field, dynamically filtered
 		this.role_select = this.wrapper.page.add_field({
 			fieldname: "role_select",
@@ -83,14 +83,14 @@ frappe.PermissionEngine = class PermissionEngine {
 			},
 			change: () => this.refresh()
 		});
-	
+
 		this.page.add_inner_button(__("Set User Permissions"), () => {
 			frappe.set_route("List", "User Permission");
 		});
-	
+
 		this.set_from_route();
 	}
-	
+
 
 	set_from_route() {
 		if (!this.doctype_select) {
@@ -410,7 +410,7 @@ frappe.PermissionEngine = class PermissionEngine {
 				});
 			});
 	}
-	
+
 
 	add_check_events() {
 		let me = this;

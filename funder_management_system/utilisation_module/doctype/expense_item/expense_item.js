@@ -5,7 +5,7 @@ frappe.ui.form.on("Expense Item", {
     on_submit: function(frm) {
         frappe.call({
             method: "funder_management_system.utilisation_module.doctype.expense_item.expense_item.submit_record",
-            args: { 
+            args: {
                 "document_name": frm.doc.name
             },
             freeze: true,

@@ -1,10 +1,10 @@
 # Copyright (c) 2025, Tech4Good Community and contributors
 # For license information, please see license.txt
 
-import time
-
 import frappe  # type: ignore
+from frappe import _  # type: ignore
 from frappe.model.document import Document  # type: ignore
+from frappe.utils import flt  # type: ignore
 
 from funder_management_system.engagement_module.doctype.grant_agreement.grant_agreement import (
 	update_total_grant_amount_utilised,
@@ -19,223 +19,263 @@ loger_update_total = frappe.logger("total_grant_amount", allow_site=True, file_c
 
 
 class ExpenseItem(Document):
+	def on_submit(self):
+		"""Count the expense against its tranche and reflect it in the Utilisation Record.
+
+		This runs on the server for every submit (form, list view, API, amended copies),
+		so the totals never depend on a follow-up call from the browser.
+		"""
+		logger_submit.info(f"{frappe.session.user} submitted expense item: {self.name}")
+		recalculate_tranche_expenditure(self.grant_agreement, self.grant_agreement_tranche)
+		sync_utilisation_row(self, "Amended" if self.amended_from else "Submitted")
+
 	def on_cancel(self):
-		try:
-			update_grant_expenditure(
-				self.grant_agreement, self.grant_agreement_tranche, self.utilised_amount, increase=False
-			)
-			user = frappe.session.user
-			logger.info(f"{user} requested to cancel utilisation record: {self.name}")
-
-			# Fetch the Utilisation Record
-			utilisation_record = frappe.get_doc("Utilisation Record", self.urn)
-			logger.info(f"Utilisation Record record fetched: {utilisation_record.name}")
-
-			# Iterate through child table and update expense_item_created
-			updated = False
-			for row in utilisation_record.utilisation_child_table:
-				logger.info(f"Utilisation Child Table record fetched: {row.utilisation_status}")
-				if (
-					row.utilisation_status == "Submitted"
-					or row.utilisation_status == "Amended"
-					or row.utilisation_status == "Draft"
-				) and row.expenditure_record_name == self.name:
-					row.utilisation_status = "Cancelled"
-					updated = True
-					logger.info(f"Utilisation Child Table record updated: {row.name}")
-					break  # Stop once found
-
-			# Save the parent document if any child record was updated
-			if updated:
-				utilisation_record.child_table_value_updated = True
-				utilisation_record.save()
-				frappe.db.commit()  # Ensure changes are committed
-				logger.info(f"Utilisation Record updated and saved: {utilisation_record.name}")
-
-			logger.info(f"Utilisation record successfully cancelled: {self.name}")
-
-			update_grand_total_in_utilisation_record(self.urn)
-		except Exception as e:
-			logger.error(f"Error in expense_item on_cancel: {e}")
+		logger.info(f"{frappe.session.user} requested to cancel expense item: {self.name}")
+		# A tranche that no longer exists must not make the expense impossible to cancel.
+		recalculate_tranche_expenditure(self.grant_agreement, self.grant_agreement_tranche, strict=False)
+		sync_utilisation_row(self, "Cancelled")
+		logger.info(f"Expense item successfully cancelled: {self.name}")
 
 	def on_change(self):
 		try:
-			user = frappe.session.user
-			logger.info(f"{user} requested to change utilisation record to draft status: {self.name}")
-			utilisation_record = frappe.get_doc("Utilisation Record", self.urn)
-			utilisation_record.child_table_value_updated = True
-			utilisation_record.save()
-			frappe.db.commit()
-			logger.info(f" on_change event triggered for utilisation record: {self.name}")
-
+			flag_utilisation_record_as_updated(self.urn)
+			logger.info(f" on_change event triggered for expense item: {self.name}")
 		except Exception as e:
 			logger.error(f"Error in expense_item on_save: {e}")
 
 	def after_insert(self):
 		try:
-			user = frappe.session.user
-			logger.info(f"{user} requested to change utilisation record to draft status: {self.name}")
-			utilisation_record = frappe.get_doc("Utilisation Record", self.urn)
-			utilisation_record.child_table_value_updated = True
-			utilisation_record.save()
-			frappe.db.commit()
-			logger.info(f" after_insert event triggered for utilisation record: {self.name}")
-
+			flag_utilisation_record_as_updated(self.urn)
+			logger.info(f" after_insert event triggered for expense item: {self.name}")
 		except Exception as e:
 			logger.error(f"Error in expense_item after_insert: {e}")
 
 	def on_trash(self):
 		try:
-			user = frappe.session.user
-			logger.info(f"{user} requested to delete to delete expense item record: {self.name}")
-			utilisation_record = frappe.get_doc("Utilisation Record", self.urn)
-			for row in utilisation_record.utilisation_child_table:
-				if row.expenditure_record_name == self.name:
-					utilisation_record.utilisation_child_table.remove(row)
-					utilisation_record.save()
-					frappe.db.commit()
-					logger.debug(
-						f"Expense item {self.name} removed from Utilisation Record {utilisation_record.name}"
-					)
-			resequence_expense_items(utilisation_record.name)
-			reload_utilisation_record(self.name)
+			logger.info(f"{frappe.session.user} requested to delete expense item record: {self.name}")
+			utilisation_record = get_utilisation_record(self.urn)
+			if not utilisation_record:
+				return
 
-			update_grand_total_in_utilisation_record(self.urn)
+			remaining_rows = [
+				row
+				for row in utilisation_record.utilisation_child_table
+				if row.expenditure_record_name != self.name
+			]
+			if len(remaining_rows) != len(utilisation_record.utilisation_child_table):
+				utilisation_record.set("utilisation_child_table", remaining_rows)
+				logger.debug(
+					f"Expense item {self.name} removed from Utilisation Record {utilisation_record.name}"
+				)
+
+			utilisation_record.child_table_value_updated = 1
+			utilisation_record.grand_total = get_submitted_total_for_utilisation_record(
+				utilisation_record.name
+			)
+			utilisation_record.save(ignore_permissions=True)
+			resequence_expense_items(utilisation_record.name)
+			reload_utilisation_record(utilisation_record.name)
 		except Exception as e:
 			logger.error(f"Error in expense_item on_trash: {e}")
+			frappe.log_error(frappe.get_traceback(), f"Expense Item delete sync failed: {self.name}")
 
 
 @frappe.whitelist()
-def create_utilisation_entries(document_name):
-	try:
-		ur_doc = frappe.get_doc("Utilisation Record", document_name)
-		count = 0
-		utilisation_entries = []
-		for row in ur_doc.utilisation_child_table:
-			if row.utilisation_status == "New":
-				expense_item_doc = frappe.new_doc("Expense Item")
-				expense_item_doc.donor = row.donor
-				expense_item_doc.grant_agreement = row.grant_agreement
-				expense_item_doc.category = row.category
-				expense_item_doc.expense_date = row.expense_date
-				expense_item_doc.expense_title = row.expense_title
-				expense_item_doc.grant_agreement_tranche = row.grant_agreement_tranche
-				expense_item_doc.sub_category = row.sub_category
-				expense_item_doc.utilised_amount = row.utilised_amount
-				expense_item_doc.quarters = row.quarters
-				expense_item_doc.budget_plan = row.budget_plan
-				expense_item_doc.financial_year = row.financial_year
-				expense_item_doc.urn = ur_doc.urn
-				expense_item_doc.insert(ignore_permissions=True)
-				expense_item_doc.submit()
-				row.db_set("expenditure_record_name", expense_item_doc.name)
-				row.db_set("utilisation_status", "Submitted")
-				count += 1
-				utilisation_entries.append(expense_item_doc.name)
+def create_utilisation_entries(document_name: str):
+	"""Create and submit an Expense Item for every "New" row of a Utilisation Record.
 
+	All rows are processed in one unit: if any row fails, nothing from this call is kept,
+	so there are never submitted expenses that were not counted against their tranche.
+	"""
+	ur_doc = frappe.get_doc("Utilisation Record", document_name)
+	new_rows = [row for row in ur_doc.utilisation_child_table if row.utilisation_status == "New"]
+
+	if not new_rows:
 		logger_create.info(
-			f"{count}|Creating Utilisation Record: {expense_item_doc.name} for {row.expense_title}"
+			f"No new Expense Items Entries were created (Already Processed) for {document_name}"
 		)
+		frappe.msgprint("No new Expense Items Entries were created (Already Processed)", alert=True)
+		return {
+			"status": False,
+			"message": "No new Expense Items Entries were created (Already Processed)",
+		}
 
-		if count > 0:
-			logger_create.info(f"utilisation entries in Expense Items: {utilisation_entries}")
-			update_expenditure_for_utilisation_entries(utilisation_entries)
-			update_grand_total_in_utilisation_record(document_name)
-			ur_doc.child_table_value_updated = True
-			frappe.db.commit()
-			reload_utilisation_record(document_name)
-			logger_create.info(f"Successfully created {count} utilisation records for {document_name}")
-			if count == 1:
-				frappe.msgprint(f"{count} Utilisation Entry Created", alert=True)
-			else:
-				frappe.msgprint(f"{count} Utilisation Entries Created", alert=True)
-
-			return {
-				"status": True,
-				"message": f"Successfully created {count} utilisation records for {document_name}",
-			}
-
-		else:
-			logger_create.info(
-				f"No new Expense Items Entries were created (Already Processed) for {document_name}"
-			)
-			frappe.msgprint("No new Expense Items Entries were created (Already Processed)", alert=True)
-			return {
-				"status": False,
-				"message": "No new Expense Items Entries were created (Already Processed)",
-			}
-	except Exception as e:
-		logger.error(f"Error creating utilisation records: {str(e)}")
-		frappe.log_error(f"Error creating utilisation records: {str(e)}", "Utilisation Creation Error")
-		return False
-
-
-def update_expenditure_for_utilisation_entries(utilisation_entries):
-	for utilisation_entry in utilisation_entries:
-		logger_create.info(f"Updating grant expenditure for {utilisation_entry}")
-		utilisation_doc = frappe.get_doc("Expense Item", utilisation_entry)
-		try:
-			update_grant_expenditure(
-				utilisation_doc.grant_agreement,
-				utilisation_doc.grant_agreement_tranche,
-				utilisation_doc.utilised_amount,
-			)
-		except Exception:
-			logger_create.error(f"Error updating grant expenditure for {utilisation_entry}")
-			return False
-
-
-def update_grant_expenditure(grant_agreement_name, grant_agreement_tranche, amount, increase=True):
+	utilisation_entries = []
+	save_point = "create_utilisation_entries"
+	frappe.db.savepoint(save_point)
 	try:
-		grant_agreement_doc = frappe.get_doc("Grant Agreement", grant_agreement_name)
-		tranche_found = False  # Track if tranche exists
-		logger_create.info(f"Total Tranche:{len(grant_agreement_doc.tranche_table)}")
-		for tranche in grant_agreement_doc.tranche_table:
-			if tranche.tranche_name == grant_agreement_tranche:
-				tranche_found = True
-				if increase:
-					tranche.total_tranche_expenditure += amount or 0
-					logger_create.info(
-						f"Increase | Updated total expenditure for tranche '{grant_agreement_tranche}' to {tranche.total_tranche_expenditure}"
-					)
-				else:
-					tranche.total_tranche_expenditure = max(
-						tranche.total_tranche_expenditure - (amount or 0), 0
-					)
-					logger_create.info(
-						f"Decrease | Updated total expenditure for tranche '{grant_agreement_tranche}' to {tranche.total_tranche_expenditure}"
-					)
-					# Prevent negative values
-
-				break  # Stop iterating once found
-
-		if not tranche_found:
-			logger_create.warning(
-				f"Tranche '{grant_agreement_tranche}' not found in Grant Agreement '{grant_agreement_name}'"
+		for row in new_rows:
+			expense_item_doc = frappe.new_doc("Expense Item")
+			expense_item_doc.donor = row.donor
+			expense_item_doc.grant_agreement = row.grant_agreement
+			expense_item_doc.category = row.category
+			expense_item_doc.expense_date = row.expense_date
+			expense_item_doc.expense_title = row.expense_title
+			expense_item_doc.grant_agreement_tranche = row.grant_agreement_tranche
+			expense_item_doc.sub_category = row.sub_category
+			expense_item_doc.utilised_amount = row.utilised_amount
+			expense_item_doc.quarters = row.quarters
+			expense_item_doc.budget_plan = row.budget_plan
+			expense_item_doc.financial_year = row.financial_year
+			expense_item_doc.urn = ur_doc.name
+			expense_item_doc.insert(ignore_permissions=True)
+			# Link the row first so that on_submit finds it and marks it as submitted.
+			row.db_set("expenditure_record_name", expense_item_doc.name)
+			expense_item_doc.submit()
+			utilisation_entries.append(expense_item_doc.name)
+			logger_create.info(
+				f"{len(utilisation_entries)}|Created Expense Item: {expense_item_doc.name} for {row.expense_title}"
 			)
-			return
-		update_total_grant_amount_utilised(grant_agreement_doc)
-		grant_agreement_doc.save(ignore_permissions=True)
-		frappe.db.commit()
-
 	except Exception as e:
-		logger_update.error(f"Error in update_grant_expenditure: {str(e)}", exc_info=True)
+		frappe.db.rollback(save_point=save_point)
+		logger.error(f"Error creating utilisation records: {e!s}")
+		frappe.log_error(frappe.get_traceback(), "Utilisation Creation Error")
+		frappe.clear_last_message()
+		frappe.msgprint(
+			_("No Expense Items were created because one of the rows failed: {0}").format(str(e)),
+			title=_("Utilisation Entries Not Created"),
+			indicator="red",
+		)
+		return {"status": False, "message": f"Error creating utilisation records: {e!s}"}
+
+	count = len(utilisation_entries)
+	logger_create.info(f"utilisation entries in Expense Items: {utilisation_entries}")
+	reload_utilisation_record(document_name)
+	logger_create.info(f"Successfully created {count} utilisation records for {document_name}")
+	if count == 1:
+		frappe.msgprint(f"{count} Utilisation Entry Created", alert=True)
+	else:
+		frappe.msgprint(f"{count} Utilisation Entries Created", alert=True)
+
+	return {
+		"status": True,
+		"message": f"Successfully created {count} utilisation records for {document_name}",
+	}
+
+
+def get_submitted_total_for_tranche(grant_agreement_name, grant_agreement_tranche):
+	"""Sum of all submitted Expense Items booked against one tranche."""
+	result = frappe.db.sql(
+		"""
+		SELECT SUM(utilised_amount)
+		FROM `tabExpense Item`
+		WHERE docstatus = 1 AND grant_agreement = %s AND grant_agreement_tranche = %s
+		""",
+		(grant_agreement_name, grant_agreement_tranche),
+	)
+	return flt(result[0][0]) if result else 0.0
+
+
+def get_submitted_total_for_utilisation_record(urn):
+	"""Sum of all submitted Expense Items of one Utilisation Record."""
+	result = frappe.db.sql(
+		"""
+		SELECT SUM(utilised_amount)
+		FROM `tabExpense Item`
+		WHERE urn = %s AND docstatus = 1
+		""",
+		(urn,),
+	)
+	return flt(result[0][0]) if result else 0.0
+
+
+def recalculate_tranche_expenditure(grant_agreement_name, grant_agreement_tranche, strict=True):
+	"""Set a tranche's expenditure to the sum of its submitted Expense Items.
+
+	The figure is always derived from the Expense Items themselves instead of being
+	increased or decreased step by step, so it cannot drift and repeating the call is harmless.
+	"""
+	if not grant_agreement_name or not grant_agreement_tranche:
+		return
+
+	if not frappe.db.exists("Grant Agreement", grant_agreement_name):
+		message = _("Grant Agreement {0} not found").format(grant_agreement_name)
+		logger_update.warning(message)
+		if strict:
+			frappe.throw(message)
+		return
+
+	grant_agreement_doc = frappe.get_doc("Grant Agreement", grant_agreement_name)
+	tranche = next(
+		(row for row in grant_agreement_doc.tranche_table if row.tranche_name == grant_agreement_tranche),
+		None,
+	)
+	if not tranche:
+		message = _("Tranche '{0}' not found in Grant Agreement '{1}'").format(
+			grant_agreement_tranche, grant_agreement_name
+		)
+		logger_create.warning(message)
+		if strict:
+			frappe.throw(message)
+		return
+
+	tranche.total_tranche_expenditure = get_submitted_total_for_tranche(
+		grant_agreement_name, grant_agreement_tranche
+	)
+	logger_create.info(
+		f"Total expenditure for tranche '{grant_agreement_tranche}' set to {tranche.total_tranche_expenditure}"
+	)
+	update_total_grant_amount_utilised(grant_agreement_doc)
+
+	# Only the expenditure figures change here. The agreement's own business rules are
+	# checked when a person saves it; they must not block recording an expense.
+	grant_agreement_doc.flags.ignore_validate = True
+	grant_agreement_doc.flags.ignore_mandatory = True
+	grant_agreement_doc.flags.ignore_links = True
+	grant_agreement_doc.save(ignore_permissions=True)
+
+
+def update_grant_expenditure(grant_agreement_name, grant_agreement_tranche, amount=None, increase=True):
+	"""Kept for backward compatibility: the tranche total is now always recalculated."""
+	recalculate_tranche_expenditure(grant_agreement_name, grant_agreement_tranche, strict=False)
+
+
+def get_utilisation_record(urn):
+	if not urn or not frappe.db.exists("Utilisation Record", urn):
+		logger.warning(f"Utilisation Record not found: {urn}")
+		return None
+	return frappe.get_doc("Utilisation Record", urn)
+
+
+def flag_utilisation_record_as_updated(urn):
+	"""Tell open Utilisation Record forms that their expense rows changed."""
+	utilisation_record = get_utilisation_record(urn)
+	if not utilisation_record:
+		return
+	utilisation_record.child_table_value_updated = 1
+	utilisation_record.grand_total = get_submitted_total_for_utilisation_record(utilisation_record.name)
+	utilisation_record.save(ignore_permissions=True)
+
+
+def sync_utilisation_row(expense_item, status):
+	"""Point the Utilisation Record row at this Expense Item and set its status and amount.
+
+	An amended Expense Item has a new name, so its row is found through `amended_from`.
+	"""
+	utilisation_record = get_utilisation_record(expense_item.urn)
+	if not utilisation_record:
+		return
+
+	names = {expense_item.name}
+	if status != "Cancelled" and expense_item.amended_from:
+		names.add(expense_item.amended_from)
+
+	for row in utilisation_record.utilisation_child_table:
+		if row.expenditure_record_name in names:
+			row.expenditure_record_name = expense_item.name
+			row.utilised_amount = expense_item.utilised_amount
+			row.utilisation_status = status
+			logger.info(f"Utilisation Child Table record updated: {row.name} -> {status}")
+			break
+
+	utilisation_record.child_table_value_updated = 1
+	utilisation_record.grand_total = get_submitted_total_for_utilisation_record(utilisation_record.name)
+	utilisation_record.save(ignore_permissions=True)
 
 
 def update_grand_total_in_utilisation_record(urn):
 	try:
-		grand_total_result = frappe.db.sql(
-			"""
-            SELECT SUM(utilised_amount)
-            FROM `tabExpense Item`
-            WHERE urn = %s AND docstatus = 1
-        """,
-			(urn,),
-			as_list=True,
-		)
-
-		grand_total = grand_total_result[0][0] or 0.0 if grand_total_result else 0.0
-
+		grand_total = get_submitted_total_for_utilisation_record(urn)
 		frappe.db.set_value("Utilisation Record", urn, "grand_total", grand_total)
 		loger_update_total.info(f"Grand total updated for Utilisation Record {urn}: {grand_total}")
 	except Exception as e:
@@ -244,40 +284,19 @@ def update_grand_total_in_utilisation_record(urn):
 
 
 @frappe.whitelist()
-def submit_record(document_name):
-	try:
-		document = frappe.get_doc("Expense Item", document_name)
-		if not document:
-			frappe.throw("Expense Item not found", exc=frappe.DoesNotExistError)
-		update_grant_expenditure(
-			document.grant_agreement,
-			document.grant_agreement_tranche,
-			document.utilised_amount,
-			increase=True,
-		)
-		user = frappe.session.user
-		logger_submit.info(f"{user} requested to submit utilisation record: {document.name}")
-		utilisation_record = frappe.get_doc("Utilisation Record", document.urn)
-		logger_submit.info(
-			f"Utilisation Record record amended from: {document.amended_from} to {document.name}"
-		)
-		for row in utilisation_record.utilisation_child_table:
-			if row.expenditure_record_name == document.name:
-				row.utilised_amount = document.utilised_amount
-				row.utilisation_status = "Amended"
-				row.expenditure_record_name = document.name
-				break
-		utilisation_record.child_table_value_updated = True
-		utilisation_record.save()
-		update_grand_total_in_utilisation_record(utilisation_record.urn)
-		logger_submit.info(
-			f"Utilisation Record {utilisation_record.name} updated with new expenditure record: {document.name}"
-		)
-		frappe.db.commit()
-		logger_submit.info(f"Utilisation Record {utilisation_record.name} updated and saved")
+def submit_record(document_name: str):
+	"""Called by the Expense Item form after a submit.
 
-	except Exception as e:
-		logger_submit.error(f"Error in submitting Expense Item Record: {document_name}: {e}")
+	The accounting itself happens in `ExpenseItem.on_submit`. This only repeats the same
+	recalculation, so calling it once, twice or not at all gives the same totals.
+	"""
+	document = frappe.get_doc("Expense Item", document_name)
+	if document.docstatus != 1:
+		return
+
+	logger_submit.info(f"{frappe.session.user} requested to submit expense item: {document.name}")
+	recalculate_tranche_expenditure(document.grant_agreement, document.grant_agreement_tranche)
+	sync_utilisation_row(document, "Amended" if document.amended_from else "Submitted")
 
 
 def reload_utilisation_record(document_name):
@@ -286,9 +305,6 @@ def reload_utilisation_record(document_name):
 		message={"utilisation": document_name},
 		user=None,  # or None for all users
 	)
-
-
-import frappe
 
 
 def resequence_expense_items(parent_name):
@@ -319,8 +335,6 @@ def resequence_expense_items(parent_name):
 			(parent_name, parent_name),
 		)
 
-		frappe.db.commit()
-
 	except Exception as e:
 		frappe.log_error(frappe.get_traceback(), "Error resequencing Expense Items")
-		frappe.throw(f"Failed to resequence items: {str(e)}")
+		frappe.throw(f"Failed to resequence items: {e!s}")

@@ -137,8 +137,15 @@ def execute(filters=None):
 		category_total[bp][cat] += utilised
 		subcategory_total[bp][cat][subcat] += utilised
 
+	# Every submitted Budget Plan is listed, including those nothing has been spent
+	# against yet, followed by any other plan that expenses were booked to.
+	submitted_plans = frappe.get_all(
+		"Budget Plan", filters={"docstatus": 1}, pluck="name", order_by="financial_year desc, name asc"
+	)
+	budget_plans = submitted_plans + [bp for bp in budget_total if bp not in submitted_plans]
+
 	# Level 0 → Budget Plan
-	for bp in budget_total:
+	for bp in budget_plans:
 		allocated_amount = frappe.get_all(
 			"Budget Plan",
 			fields=[
@@ -205,23 +212,34 @@ def execute(filters=None):
 			}
 		)
 
-		# Level 1 → Category
-		for cat in category_total[bp]:
-			# Fetch sub_total from budget_breakdown where parent is budget plan
-			budget_breakdown_items = frappe.get_all(
-				"Budget Breakdown",
-				fields=["sub_total"],
-				filters={"parent": bp, "budget_category": cat, "docstatus": 1},
+		# Allocation per category and sub-category, summed over every breakdown line.
+		allocated_by_category = defaultdict(float)
+		allocated_by_subcategory = defaultdict(lambda: defaultdict(float))
+		for line in frappe.get_all(
+			"Budget Breakdown",
+			fields=["budget_category", "budget_sub_category", "sub_total"],
+			filters={"parent": bp, "parenttype": "Budget Plan", "docstatus": 1},
+			order_by="idx asc",
+		):
+			allocated_by_category[line.budget_category or ""] += line.sub_total or 0
+			allocated_by_subcategory[line.budget_category or ""][line.budget_sub_category or ""] += (
+				line.sub_total or 0
 			)
 
-			allocated_cat_amount = sum(item["sub_total"] for item in budget_breakdown_items)
+		# Budgeted categories first, then any category that only appears on expenses.
+		categories = list(allocated_by_category) + [
+			cat for cat in category_total[bp] if cat not in allocated_by_category
+		]
+
+		# Level 1 → Category
+		for cat in categories:
 			data.append(
 				{
 					"budget_plan": cat,
 					"category_total": category_total[bp][cat],
 					"sub_category_total": None,
 					"utilised_amount": None,
-					"allocated_amount": allocated_cat_amount,
+					"allocated_amount": allocated_by_category.get(cat, 0),
 					"total_quarter_1_budget": None,
 					"total_quarter_1_budget_utilised": None,
 					"total_quarter_2_budget": None,
@@ -234,25 +252,20 @@ def execute(filters=None):
 				}
 			)
 
+			budgeted_subcategories = allocated_by_subcategory.get(cat, {})
+			subcategories = list(budgeted_subcategories) + [
+				subcat for subcat in subcategory_total[bp][cat] if subcat not in budgeted_subcategories
+			]
+
 			# Level 2 → Sub Category
-			for subcat in subcategory_total[bp][cat]:
-				allocated_subcat_amount = 0
-				budget_breakdown_items = frappe.get_all(
-					"Budget Breakdown",
-					fields=["sub_total"],
-					filters={"parent": bp, "budget_sub_category": subcat, "docstatus": 1},
-				)
-
-				if budget_breakdown_items:
-					allocated_subcat_amount = budget_breakdown_items[0].get("sub_total", 0)
-
+			for subcat in subcategories:
 				data.append(
 					{
 						"budget_plan": subcat,
 						"category_total": None,
 						"sub_category_total": subcategory_total[bp][cat][subcat],
 						"utilised_amount": None,
-						"allocated_amount": allocated_subcat_amount,
+						"allocated_amount": budgeted_subcategories.get(subcat, 0),
 						"total_quarter_1_budget": None,
 						"total_quarter_1_budget_utilised": None,
 						"total_quarter_2_budget": None,

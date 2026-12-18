@@ -204,10 +204,11 @@ doc_events = {
 scheduler_events = {
 	"all": [
 		"funder_management_system.task.daily.grant_agreement_daily",
-		"funder_management_system.task.daily.organisation_toolkit_daily",
 	],
 	"daily": [
 		"funder_management_system.task.daily.donor_daily",
+		# Sends reminders, so it must run once a day and not on every scheduler tick.
+		"funder_management_system.task.daily.organisation_toolkit_daily",
 	],
 }
 # 	"hourly": [
