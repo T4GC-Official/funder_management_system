@@ -80,6 +80,9 @@ jobs:
         run: |
           sudo apt update
           sudo apt-get install -y mariadb-client
+          # Newer MariaDB clients insist on SSL, which the mariadb:10.6 service does not
+          # offer. This applies to the commands below and to the ones bench runs.
+          printf '[client]\nskip-ssl\n' > ~/.my.cnf
 
       - name: Setup
         run: |
