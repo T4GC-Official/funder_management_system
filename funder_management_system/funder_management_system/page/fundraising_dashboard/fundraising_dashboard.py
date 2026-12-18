@@ -184,7 +184,7 @@ def get_top_donors(financial_years=None):
 
 
 @frappe.whitelist()
-def get_funds_received_vs_utilised(financial_years=None):
+def get_funds_received_vs_utilised(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 
 	if not years:

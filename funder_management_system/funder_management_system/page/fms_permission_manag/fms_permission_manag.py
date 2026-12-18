@@ -119,7 +119,14 @@ def get_roles_and_doctypes():
 
 
 @frappe.whitelist()
-def get_fms_roles(doctype, txt, searchfield, start, page_len, filters):
+def get_fms_roles(
+	doctype: str,
+	txt: str | None,
+	searchfield: str | None,
+	start: int,
+	page_len: int,
+	filters: dict | list | str | None,
+):
 	frappe.only_for("Fundraising Admin")
 
 	all_roles = get_allowed_roles()
@@ -174,7 +181,7 @@ def get_permissions(doctype: str | None = None, role: str | None = None):
 
 
 @frappe.whitelist()
-def add(parent, role, permlevel):
+def add(parent: str, role: str, permlevel: int | str):
 	frappe.only_for("Fundraising Admin")
 	validate_doctype(parent)
 	validate_role(role)
@@ -182,7 +189,14 @@ def add(parent, role, permlevel):
 
 
 @frappe.whitelist()
-def update(doctype: str, role: str, permlevel: int, ptype: str, value=None, if_owner=0) -> str | None:
+def update(
+	doctype: str,
+	role: str,
+	permlevel: int,
+	ptype: str,
+	value: str | int | None = None,
+	if_owner: str | int = 0,
+) -> str | None:
 	"""Update role permission params.
 
 	Args:
@@ -217,7 +231,7 @@ def update(doctype: str, role: str, permlevel: int, ptype: str, value=None, if_o
 
 
 @frappe.whitelist()
-def remove(doctype, role, permlevel, if_owner=0):
+def remove(doctype: str, role: str, permlevel: int | str, if_owner: str | int = 0):
 	frappe.only_for("Fundraising Admin")
 	validate_doctype(doctype)
 	validate_role(role)
@@ -235,7 +249,7 @@ def remove(doctype, role, permlevel, if_owner=0):
 
 
 @frappe.whitelist()
-def reset(doctype):
+def reset(doctype: str):
 	frappe.only_for("Fundraising Admin")
 	validate_doctype(doctype)
 	reset_perms(doctype)
@@ -243,14 +257,14 @@ def reset(doctype):
 
 
 @frappe.whitelist()
-def get_users_with_role(role):
+def get_users_with_role(role: str):
 	frappe.only_for("Fundraising Admin")
 	validate_role(role)
 	return _get_user_with_role(role)
 
 
 @frappe.whitelist()
-def get_standard_permissions(doctype):
+def get_standard_permissions(doctype: str):
 	frappe.only_for("Fundraising Admin")
 	validate_doctype(doctype)
 	meta = frappe.get_meta(doctype)

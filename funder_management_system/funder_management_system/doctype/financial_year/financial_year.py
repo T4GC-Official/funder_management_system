@@ -19,7 +19,7 @@ class FinancialYear(Document):
 
 
 @frappe.whitelist()
-def save_financial_year(fiscal_year):
+def save_financial_year(fiscal_year: str | None = None):
 	"""Return the Financial Year for a name like "2025-26", creating it with its dates if needed.
 
 	Anything else (for example the empty value sent when a tranche date is cleared)

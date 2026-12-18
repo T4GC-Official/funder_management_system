@@ -81,7 +81,7 @@ class ExpenseItem(Document):
 
 
 @frappe.whitelist()
-def create_utilisation_entries(document_name):
+def create_utilisation_entries(document_name: str):
 	"""Create and submit an Expense Item for every "New" row of a Utilisation Record.
 
 	All rows are processed in one unit: if any row fails, nothing from this call is kept,
@@ -284,7 +284,7 @@ def update_grand_total_in_utilisation_record(urn):
 
 
 @frappe.whitelist()
-def submit_record(document_name):
+def submit_record(document_name: str):
 	"""Called by the Expense Item form after a submit.
 
 	The accounting itself happens in `ExpenseItem.on_submit`. This only repeats the same

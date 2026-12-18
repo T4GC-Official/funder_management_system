@@ -121,16 +121,15 @@ def get_budget_sub_category_wise(financial_years=None):
 
 
 @frappe.whitelist()
-def get_budget_level_utilisation(financial_years=None):
+def get_budget_level_utilisation(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return default_chart_response(_("Yearly Budget Plan Utilisation"))
 
-	placeholders = ",".join(["%s"] * len(years))
 	# Expenses are summed per plan first (submitted ones only). Joining the expense rows
 	# directly would repeat each plan's budget once per expense and inflate "Planned".
 	results = frappe.db.sql(
-		f"""
+		"""
         SELECT
             bp.financial_year,
             SUM(bp.yearly_budget) AS yearly_budget,
@@ -142,11 +141,11 @@ def get_budget_level_utilisation(financial_years=None):
             WHERE docstatus = 1
             GROUP BY budget_plan
         ) ei ON ei.budget_plan = bp.name
-        WHERE bp.docstatus = 1 AND bp.financial_year IN ({placeholders})
+        WHERE bp.docstatus = 1 AND bp.financial_year IN %(years)s
         GROUP BY bp.financial_year
         ORDER BY bp.financial_year
     """,
-		tuple(years),
+		{"years": tuple(years)},
 		as_dict=True,
 	)
 
@@ -164,17 +163,15 @@ def get_budget_level_utilisation(financial_years=None):
 
 
 @frappe.whitelist()
-def get_budget_category_wise_utilisation(financial_years=None):
+def get_budget_category_wise_utilisation(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return default_chart_response(_("Budget Category Wise Utilisation"))
 
-	placeholders = ",".join(["%s"] * len(years))
-
 	# Utilisation and allocation are each totalled per category across every submitted
 	# plan of the selected years, then matched, so both sides cover the same plans.
 	result = frappe.db.sql(
-		f"""
+		"""
     SELECT
         utilised.category,
         utilised.total_utilized_amount,
@@ -185,7 +182,7 @@ def get_budget_category_wise_utilisation(financial_years=None):
         JOIN `tabBudget Plan` bp ON ei.budget_plan = bp.name
         WHERE bp.docstatus = 1
         AND ei.docstatus = 1
-        AND bp.financial_year IN ({placeholders})
+        AND bp.financial_year IN %(years)s
         GROUP BY ei.category
     ) utilised
     LEFT JOIN (
@@ -193,12 +190,12 @@ def get_budget_category_wise_utilisation(financial_years=None):
         FROM `tabBudget Breakdown` bb
         JOIN `tabBudget Plan` bp ON bb.parent = bp.name AND bb.parenttype = 'Budget Plan'
         WHERE bp.docstatus = 1
-        AND bp.financial_year IN ({placeholders})
+        AND bp.financial_year IN %(years)s
         GROUP BY bb.budget_category
     ) allocated ON allocated.category = utilised.category
     ORDER BY utilised.total_utilized_amount DESC
     """,
-		tuple(years) + tuple(years),
+		{"years": tuple(years)},
 		as_dict=True,
 	)
 

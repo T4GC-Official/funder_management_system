@@ -17,8 +17,8 @@ class OrganisationLead(Document):
 	#             frappe.throw("Cannot revert to 'New Lead' stage if the lead has already progressed to other stages.")
 
 
-@frappe.whitelist()
-def create_donor_from_lead(lead_name):
+@frappe.whitelist(methods=["POST"])
+def create_donor_from_lead(lead_name: str):
 	logger = frappe.logger("organisation_lead")
 	logger.info(f"Checking for existing Donor for Lead: {lead_name}")
 
