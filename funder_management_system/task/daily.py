@@ -3,6 +3,9 @@ import frappe
 from funder_management_system.engagement_module.doctype.donor.donor import (
 	send_engagement_checklist_item_reminders,
 )
+from funder_management_system.engagement_module.doctype.grant_agreement.grant_agreement import (
+	update_grant_agreement_statuses,
+)
 from funder_management_system.engagement_module.doctype.tranche_details.tranche_details import (
 	check_tranche_due_date_and_change_tranche_status,
 )
@@ -46,6 +49,7 @@ def run_grant_agreement_daily():
 	try:
 		frappe.logger().info("Running grant_agreement_daily job.")
 		check_tranche_due_date_and_change_tranche_status()
+		update_grant_agreement_statuses()
 		frappe.logger().info("Successfully executed grant_agreement_daily.")
 	except Exception:
 		frappe.logger().error(f"Error in grant_agreement_daily: {frappe.get_traceback()}")

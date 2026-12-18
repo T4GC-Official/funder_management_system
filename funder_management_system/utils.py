@@ -1,10 +1,12 @@
 import json
+import re
 from datetime import date, datetime
 
 import frappe
 from frappe import _
 from frappe.model.utils.user_settings import update_user_settings
 from frappe.share import set_permission
+from frappe.utils import cint, getdate
 
 from .role_management import create_roles_if_missing, patch_roles_with_default_app
 
@@ -33,6 +35,67 @@ def create_financial_year():
 	frappe.db.commit()
 
 
+FINANCIAL_YEAR_PATTERN = re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def get_financial_year_dates(financial_year):
+	"""Return (start, end) dates for a name like "2025-26", or (None, None) if it is not one."""
+	match = FINANCIAL_YEAR_PATTERN.match(str(financial_year or "").strip())
+	if not match:
+		return None, None
+
+	start_year = int(match.group(1))
+	if str(start_year + 1)[-2:] != match.group(2):
+		return None, None
+
+	return getdate(f"{start_year}-04-01"), getdate(f"{start_year + 1}-03-31")
+
+
+def get_financial_year_for_date(value):
+	"""Name of the April-March financial year a date falls in, e.g. 2026-05-10 -> "2026-27"."""
+	if not value:
+		return None
+
+	value = getdate(value)
+	start_year = value.year if value.month >= 4 else value.year - 1
+	return f"{start_year}-{str(start_year + 1)[-2:]}"
+
+
+def ensure_financial_year(financial_year):
+	"""Make sure a Financial Year record exists, with its start and end dates, and return its name."""
+	start_date, end_date = get_financial_year_dates(financial_year)
+	if not start_date:
+		return None
+
+	financial_year = str(financial_year).strip()
+	if not frappe.db.exists("Financial Year", financial_year):
+		frappe.get_doc(
+			{
+				"doctype": "Financial Year",
+				"financial_year": financial_year,
+				"year_start_date": start_date,
+				"year_end_date": end_date,
+			}
+		).insert(ignore_permissions=True)
+
+	return financial_year
+
+
+# Rules created during the current run of the role setup: (doctype, role, permlevel) -> rule name.
+# While this is a dict, flags listed separately for the same rule are merged into that new rule.
+_rules_created_in_this_run = None
+
+
+def start_permission_setup_run():
+	global _rules_created_in_this_run
+	_rules_created_in_this_run = {}
+
+
+def end_permission_setup_run():
+	global _rules_created_in_this_run
+	_rules_created_in_this_run = None
+
+
 def add_permissions(role, doctype, permissions, permlevel=0):
 	"""
 	Adds specified permissions to a role on a given Doctype using Custom DocPerm.
@@ -42,15 +105,20 @@ def add_permissions(role, doctype, permissions, permlevel=0):
 	:param permissions: dict, permission flags like {"read": 1, "write": 1}
 	:param permlevel: int, permission level, default is 0
 	"""
-	# Check if a matching Custom DocPerm already exists
-	filters = {
-		"parent": doctype,
-		"role": role,
-		"permlevel": permlevel,
-	}
-	filters.update({key: 1 for key in permissions if key != "permlevel"})
+	flags = [key for key in permissions if key != "permlevel"]
+	rule_key = (doctype, role, cint(permlevel))
 
-	if frappe.get_all("Custom DocPerm", filters=filters):
+	# A rule made earlier in this same setup run: add the extra flags to it.
+	if _rules_created_in_this_run is not None and rule_key in _rules_created_in_this_run:
+		frappe.db.set_value("Custom DocPerm", _rules_created_in_this_run[rule_key], {key: 1 for key in flags})
+		print(f"Added {flags} on '{doctype}' to role '{role}' at level {permlevel}")
+		return
+
+	# A rule that already exists is left exactly as it is. It may have been edited in the
+	# permission manager, and re-adding the flags here would silently undo that edit.
+	if frappe.get_all(
+		"Custom DocPerm", filters={"parent": doctype, "role": role, "permlevel": permlevel}, limit=1
+	):
 		print(f"! Permissions already exist for role '{role}' on '{doctype}' at level {permlevel}. Skipping.")
 		return
 
@@ -68,6 +136,8 @@ def add_permissions(role, doctype, permissions, permlevel=0):
 	)
 
 	doc.insert(ignore_permissions=True)
+	if _rules_created_in_this_run is not None:
+		_rules_created_in_this_run[rule_key] = doc.name
 	print(f"Granted {list(permissions.keys())} on '{doctype}' to role '{role}' at level {permlevel}")
 
 
@@ -153,6 +223,9 @@ def get_current_financial_year():
 	return financial_year
 
 
+SYSTEM_SETTINGS_APPLIED_KEY = "fms_system_settings_applied"
+
+
 def update_settings():
 	"""
 	Set up website customizations.
@@ -187,25 +260,30 @@ def update_settings():
 		website_settings.save()
 		print("Website Settings updated.")
 
-		# System Settings
-		system_settings = frappe.get_single("System Settings")
-		system_settings.deny_multiple_sessions = 1
-		system_settings.session_expiry = "24:00"
-		system_settings.allowed_file_extensions = "csv\njpg\npng\nsvg\npdf\ngif"
-		system_settings.max_file_size = 5
-		system_settings.allow_error_traceback = 0
-		system_settings.login_with_email_link = 0
-		system_settings.link_field_results_limit = 50  # defalut is 10 and max is 50
-		system_settings.reset_password_link_expiry_duration = "10m"  # minutes
-		system_settings.enable_password_policy = 1
-		system_settings.minimum_password_score = 4
-		if not system_settings.language:
-			system_settings.language = frappe.defaults.get_global_default("language") or "en"
-		if not system_settings.time_zone:
-			system_settings.time_zone = frappe.defaults.get_global_default("time_zone") or "Asia/Kolkata"
+		# System Settings: the app's defaults are applied once. After that the values belong
+		# to the site's administrators and later migrations must not overwrite their changes.
+		if frappe.db.get_default(SYSTEM_SETTINGS_APPLIED_KEY):
+			print("System Settings already initialised; keeping the site's current values.")
+		else:
+			system_settings = frappe.get_single("System Settings")
+			system_settings.deny_multiple_sessions = 1
+			system_settings.session_expiry = "24:00"
+			system_settings.allowed_file_extensions = "csv\njpg\npng\nsvg\npdf\ngif"
+			system_settings.max_file_size = 5
+			system_settings.allow_error_traceback = 0
+			system_settings.login_with_email_link = 0
+			system_settings.link_field_results_limit = 50  # defalut is 10 and max is 50
+			system_settings.reset_password_link_expiry_duration = "10m"  # minutes
+			system_settings.enable_password_policy = 1
+			system_settings.minimum_password_score = 4
+			if not system_settings.language:
+				system_settings.language = frappe.defaults.get_global_default("language") or "en"
+			if not system_settings.time_zone:
+				system_settings.time_zone = frappe.defaults.get_global_default("time_zone") or "Asia/Kolkata"
 
-		system_settings.save()
-		print("System Settings updated.")
+			system_settings.save()
+			frappe.db.set_default(SYSTEM_SETTINGS_APPLIED_KEY, 1)
+			print("System Settings updated.")
 
 		# Navbar Settings
 		try:
@@ -332,10 +410,20 @@ def get_fy_date_ranges_from_doctype(financial_years):
 	fy_docs = frappe.get_all(
 		"Financial Year",
 		filters={"name": ["in", financial_years]},
-		fields=["year_start_date", "year_end_date"],
+		fields=["name", "year_start_date", "year_end_date"],
 	)
 
-	return [(d.year_start_date, d.year_end_date) for d in fy_docs]
+	ranges = []
+	for d in fy_docs:
+		start_date, end_date = d.year_start_date, d.year_end_date
+		if not start_date or not end_date:
+			# Years created without dates: derive the April-March range from the name.
+			derived_start, derived_end = get_financial_year_dates(d.name)
+			start_date, end_date = start_date or derived_start, end_date or derived_end
+		if start_date and end_date:
+			ranges.append((start_date, end_date))
+
+	return ranges
 
 
 def validate_fundraising_admin(doc, method):
@@ -361,14 +449,24 @@ def get_fms_modules():
 	return modules
 
 
-@frappe.whitelist()
-def limit_maximum_users(doc, method):
+def limit_maximum_users(doc, method=None):
+	"""Block a save only when it would add one more enabled user beyond the cap.
+
+	Edits to users that are already enabled, and disabling a user, are always allowed,
+	so a site that is at (or somehow over) its cap can still be managed.
+	"""
+	if doc.name in ("Administrator", "Guest") or not cint(doc.enabled):
+		return
+
+	if not doc.is_new() and cint(frappe.db.get_value("User", doc.name, "enabled")):
+		return  # already counted
+
 	max_users = int(frappe.local.conf.get("max_users", 22))
-	total_users = frappe.db.sql("""
-        SELECT COUNT(*) FROM `tabUser`
-        WHERE enabled = 1 and name NOT IN ('Administrator', 'Guest')
-    """)[0][0]
-	if total_users > max_users:
+	other_enabled_users = frappe.db.count(
+		"User",
+		{"enabled": 1, "name": ["not in", ["Administrator", "Guest", doc.name or ""]]},
+	)
+	if other_enabled_users + 1 > max_users:
 		frappe.throw(_("Maximum number of users reached. Allowed: {0}").format(max_users))
 
 
@@ -386,13 +484,18 @@ def limit_storage_quota(doc, method):
 
 
 def delete_web_from():
-	web_forms = frappe.get_all("Web Form", pluck="name")
-	print(f"Deleting {len(web_forms)} unused web forms...")
+	"""Remove the stock web forms that ship with the framework.
+
+	Only standard forms are removed. Web forms a site created for itself are kept;
+	this runs on every migrate and used to delete those as well.
+	"""
+	web_forms = frappe.get_all("Web Form", filters={"is_standard": 1}, pluck="name")
+	print(f"Deleting {len(web_forms)} unused standard web forms...")
 	for form in web_forms:
 		frappe.delete_doc("Web Form", form)
 
 	frappe.db.commit()
-	print("Deleted all web forms")
+	print("Deleted standard web forms")
 
 
 # write a method to delete a specific user from the system

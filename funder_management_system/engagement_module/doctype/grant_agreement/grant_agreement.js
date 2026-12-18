@@ -21,20 +21,19 @@ frappe.ui.form.on('Grant Agreement', {
             for (let i = 0; i < frm.doc.tranche_table.length; i++) {
                 let row = frm.doc.tranche_table[i];
 
-                if (row.due_date && row.received_on) {
-                    if (row.received_on <= row.due_date) {
-                        row.tranche_status = "Received - On Time";
-                    } else {
+                // Kept in step with get_tranche_status() in grant_agreement.py,
+                // which applies the same rule on the server.
+                if (row.received_on) {
+                    // Received, whether or not a due date was entered.
+                    if (row.due_date && row.received_on > row.due_date) {
                         row.tranche_status = "Received - Delayed";
-                    }
-                } else if (row.due_date && !row.received_on) {
-                    if (row.due_date < today) {
-                        row.tranche_status = "Pending - Delayed";
                     } else {
-                        row.tranche_status = "Pending - On Time";
+                        row.tranche_status = "Received - On Time";
                     }
+                } else if (row.due_date && row.due_date < today) {
+                    row.tranche_status = "Pending - Delayed";
                 } else {
-                    row.tranche_status = "Pending - On Time"; // Default fallback
+                    row.tranche_status = "Pending - On Time";
                 }
             }
 
@@ -360,17 +359,31 @@ frappe.ui.form.on('Tranche Details', {
             frm.fields_dict["due_date"].set_focus();
             frappe.validated = false;
         }
-        frappe.call({
-            method: "funder_management_system.funder_management_system.doctype.financial_year.financial_year.save_financial_year",
-            args: {
-                fiscal_year: getFinancialYear(row.due_date)
-            },
-            callback: function (r) {
-                if (r.message) {
-                    row.tranche_financial_year = r.message;
-                }
-            }
-        });
+        set_tranche_financial_year(frm, row);
+    },
+
+    received_on: function (frm, cdt, cdn) {
+        set_tranche_financial_year(frm, locals[cdt][cdn]);
     },
 
 });
+
+// A tranche belongs to the financial year it was received in; until it is received,
+// to the year it is due in. The server applies the same rule when the agreement is saved.
+function set_tranche_financial_year(frm, row) {
+    const fiscal_year = getFinancialYear(row.received_on || row.due_date);
+    if (!fiscal_year) {
+        return;
+    }
+
+    frappe.call({
+        method: "funder_management_system.funder_management_system.doctype.financial_year.financial_year.save_financial_year",
+        args: { fiscal_year },
+        callback: function (r) {
+            if (r.message) {
+                row.tranche_financial_year = r.message;
+                frm.refresh_field("tranche_table");
+            }
+        }
+    });
+}

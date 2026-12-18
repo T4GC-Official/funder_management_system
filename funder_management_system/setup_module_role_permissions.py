@@ -1,7 +1,13 @@
 import frappe
 
 from .setup_fms_admin_permissions import setup_fms_admin_modules_roles
-from .utils import add_permissions, create_roles_if_missing, setup_fms_dashboard_permissions
+from .utils import (
+	add_permissions,
+	create_roles_if_missing,
+	end_permission_setup_run,
+	setup_fms_dashboard_permissions,
+	start_permission_setup_run,
+)
 
 PERMISSION_SETS = {
 	"full_access": {
@@ -53,29 +59,39 @@ PERMISSION_SETS = {
 
 
 def setup_module_specific_roles():
-	setup_fms_admin_modules_roles()
-	fms_roles = [
-		"Budget Allocation Full Access",
-		"Budget Allocation View Access",
-		"Donor Acquisition Full Access",
-		"Donor Acquisition View Access",
-		"Donor Engagement Full Access",
-		"Donor Engagement View Access",
-		"Utilisation Module Full Access",
-		"Utilisation Module View Access",
-		"Org Toolkit Full Access",
-		"Org Toolkit View Access",
-		"To Do Access",
-	]
-	create_roles_if_missing(fms_roles)
-	setup_budget_allocation_module_roles()
-	setup_donor_acquisition_module_roles()
-	setup_donor_engagement_module_roles()
-	setup_utilisation_module_roles()
-	setup_org_toolkit_roles()
-	setup_reports_access_roles()
-	setup_fms_dashboard_permissions()
-	setup_fms_todo_permissions()
+	"""Create the FMS roles and their permission rules.
+
+	This runs on every migrate. A rule is only created when the role has no rule yet for
+	that doctype and level; rules that already exist are never touched, so changes made
+	in the permission manager survive a migrate.
+	"""
+	start_permission_setup_run()
+	try:
+		setup_fms_admin_modules_roles()
+		fms_roles = [
+			"Budget Allocation Full Access",
+			"Budget Allocation View Access",
+			"Donor Acquisition Full Access",
+			"Donor Acquisition View Access",
+			"Donor Engagement Full Access",
+			"Donor Engagement View Access",
+			"Utilisation Module Full Access",
+			"Utilisation Module View Access",
+			"Org Toolkit Full Access",
+			"Org Toolkit View Access",
+			"To Do Access",
+		]
+		create_roles_if_missing(fms_roles)
+		setup_budget_allocation_module_roles()
+		setup_donor_acquisition_module_roles()
+		setup_donor_engagement_module_roles()
+		setup_utilisation_module_roles()
+		setup_org_toolkit_roles()
+		setup_reports_access_roles()
+		setup_fms_dashboard_permissions()
+		setup_fms_todo_permissions()
+	finally:
+		end_permission_setup_run()
 
 
 def setup_budget_allocation_module_roles():

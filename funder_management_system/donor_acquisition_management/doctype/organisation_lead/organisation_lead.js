@@ -93,10 +93,17 @@ frappe.ui.form.on("Organisation Lead", {
         
                                 }
         
-                                else if (r.message.status === "duplicate") {
-                                    frappe.msgprint(__('Donor already exists! Reloading...'));
-                                    frm.reload_doc();  
-                                } 
+                                else if (["duplicate", "existing"].includes(r.message.status)) {
+                                    // The organisation already has a Donor record, so there is
+                                    // nothing to create: the lead is confirmed all the same.
+                                    frappe.show_alert({
+                                        message: __("Donor {0} already exists for this organisation. Lead confirmed.", [r.message.donor || ""]),
+                                        indicator: "blue"
+                                    });
+
+                                    frm.set_value("lead_stage", "Confirmed Lead");
+                                    frm.save();
+                                }
                                 else {
                                     frappe.msgprint(__('Failed to create donor.'));
                                     frm.reload_doc();
@@ -135,7 +142,8 @@ frappe.ui.form.on("Organisation Lead", {
     },
 
        save_lead_history: function (frm) {
-        let { lead_stage, financial_year, lead_category, disposition_note } = frm.doc;
+        let { lead_stage, lead_category, disposition_note } = frm.doc;
+        let financial_year = frm.doc.financial_year_of_reachout;
 
         let last_lead_history = frm.doc.table_lead_history?.slice(-1)[0];
         if (last_lead_history?.lead_stage !== lead_stage) {

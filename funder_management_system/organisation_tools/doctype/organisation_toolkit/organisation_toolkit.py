@@ -19,8 +19,32 @@ def send_reminder_for_documents():
 		document_doc = frappe.get_doc("Document List", document.name)
 
 		for doc in document_doc.get("organisation_docs", []):
-			if doc.notification_trigger_date == today_date:
+			if doc.notification_trigger_date and getdate(doc.notification_trigger_date) == today_date:
+				if reminder_already_sent_today(
+					document_doc.owner, document_doc.list_name, doc.document_name, today_date
+				):
+					continue
 				create_system_notification(document_doc.owner, document_doc.list_name, doc.document_name)
+
+
+def get_reminder_subject(list_name, document_name):
+	return f"Reminder: {document_name} in {list_name} is due for renewal today"
+
+
+def reminder_already_sent_today(recipient, list_name, document_name, today_date):
+	"""True if this document's renewal reminder has already gone to this user today."""
+	return bool(
+		frappe.db.exists(
+			"Notification Log",
+			{
+				"for_user": recipient,
+				"document_type": "Document List",
+				"document_name": list_name,
+				"subject": get_reminder_subject(list_name, document_name),
+				"creation": [">=", f"{today_date} 00:00:00"],
+			},
+		)
+	)
 
 
 def create_system_notification(recipient, list_name, document_name):
@@ -28,8 +52,8 @@ def create_system_notification(recipient, list_name, document_name):
 	notification = frappe.get_doc(
 		{
 			"doctype": "Notification Log",
-			"subject": f"Reminder: {document_name} in {list_name} is due for renewal today",
-			"email_content": f"Reminder: {document_name} in {list_name} is due for renewal today",
+			"subject": get_reminder_subject(list_name, document_name),
+			"email_content": get_reminder_subject(list_name, document_name),
 			"for_user": recipient,
 			"type": "Alert",
 			"document_type": "Document List",

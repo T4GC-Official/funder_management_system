@@ -193,6 +193,7 @@ def get_funds_received_vs_utilised(financial_years=None):
 	fy_ranges = get_fy_date_ranges_from_doctype(years)
 
 	agreement_data = {}
+	counted_agreements = set()
 
 	for start, end in fy_ranges:
 		rows = frappe.db.sql(
@@ -208,11 +209,15 @@ def get_funds_received_vs_utilised(financial_years=None):
 		)
 
 		for row in rows:
-			key = f"{row.donor}"
-			agreement_data[key] = {
-				"received": row.total_tranche_amount_received or 0,
-				"utilised": row.total_grant_amount_utilised or 0,
-			}
+			# An agreement spanning several selected years is counted once.
+			if row.name in counted_agreements:
+				continue
+			counted_agreements.add(row.name)
+
+			# A donor's agreements are added together, not overwritten by the last one.
+			totals = agreement_data.setdefault(f"{row.donor}", {"received": 0, "utilised": 0})
+			totals["received"] += row.total_tranche_amount_received or 0
+			totals["utilised"] += row.total_grant_amount_utilised or 0
 
 	labels = list(agreement_data.keys())
 	received = [agreement_data[k]["received"] for k in labels]
