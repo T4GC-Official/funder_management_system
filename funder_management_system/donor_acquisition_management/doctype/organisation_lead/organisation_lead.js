@@ -21,7 +21,7 @@ frappe.ui.form.on("Organisation Lead", {
         frm.refresh_field("table_lead_history");
         // Add button inside the large text field
         // frm.fields_dict.disposition_note.$wrapper.append(`
-        //     <button class="btn btn-sm btn-primary enhance-text-btn" 
+        //     <button class="btn btn-sm btn-primary enhance-text-btn"
         //         style="margin-top: 5px;">Enhance Note</button>
         // `);
 
@@ -72,8 +72,8 @@ frappe.ui.form.on("Organisation Lead", {
         if (frm.doc.lead_stage === "Confirmed Lead") {
             frappe.confirm(
                 `Changing the Lead Status to "Confirmed Lead" for <strong>${frm.doc.lead_name}</strong> will create a new Donor record. <br>
-                Do you want to proceed with this step? <br><hr> 
-                Click <strong>Yes</strong>: Create Donor <br><hr> 
+                Do you want to proceed with this step? <br><hr>
+                Click <strong>Yes</strong>: Create Donor <br><hr>
                 Click <strong>No</strong>: Cancel and review the lead details.`,
                 () => {
                     frappe.call({
@@ -86,13 +86,13 @@ frappe.ui.form.on("Organisation Lead", {
                                         message: __("Donor created successfully!"),
                                         indicator: "green"
                                     });
-                    
+
                                     frm.set_value("lead_stage", "Confirmed Lead");
-                                    frm.save();                    
-        
-        
+                                    frm.save();
+
+
                                 }
-        
+
                                 else if (["duplicate", "existing"].includes(r.message.status)) {
                                     // The organisation already has a Donor record, so there is
                                     // nothing to create: the lead is confirmed all the same.
@@ -158,7 +158,7 @@ frappe.ui.form.on("Organisation Lead", {
     update_lead_stage_dropdown_options: function (frm) {
 
         let existing_stages = (frm.doc.table_lead_history || []).map(row => row.lead_stage);
-        
+
         if (existing_stages.includes("New Lead")) {
             frm.set_df_property("lead_stage", "options", [
                 "Warm Lead",
@@ -167,7 +167,7 @@ frappe.ui.form.on("Organisation Lead", {
                 "Cold Lead",
                 "Dropped Lead"
             ]);
-        } 
+        }
         if (frm.doc.lead_stage === "New Lead") {
             frm.set_df_property("lead_stage", "options", [
                 "New Lead",

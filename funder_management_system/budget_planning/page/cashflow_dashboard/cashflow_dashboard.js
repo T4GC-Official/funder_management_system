@@ -97,7 +97,7 @@ frappe.pages['cashflow-dashboard'].on_page_load = function (wrapper) {
 		});
 	});
 
-	
+
 	const cardsWrapper = $('<div class="number-cards-wrapper mb-4"></div>').appendTo(contentWrapper);
 	const chartsWrapper = $('<div id="charts-wrapper" class="row mb-4"></div>').appendTo(contentWrapper);
 
@@ -115,7 +115,7 @@ frappe.pages['cashflow-dashboard'].on_page_load = function (wrapper) {
 		load_charts(selectedYears);
 	});
 
-	function load_cards(financial_years) 
+	function load_cards(financial_years)
 	{
 		frappe.call({
 			method: "funder_management_system.budget_planning.page.cashflow_dashboard.cashflow_dashboard.get_budget_cards",
