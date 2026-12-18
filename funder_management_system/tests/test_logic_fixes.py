@@ -13,11 +13,7 @@ from unittest.mock import patch
 import frappe
 from frappe.utils import add_days, flt, getdate, today
 
-try:
-	from frappe.tests import IntegrationTestCase
-except ImportError:  # Frappe v15 and earlier
-	from frappe.tests.utils import FrappeTestCase as IntegrationTestCase
-
+from funder_management_system.tests.compat import IntegrationTestCase
 from funder_management_system.utilisation_module.doctype.expense_item.expense_item import (
 	ExpenseItem,
 	create_utilisation_entries,

@@ -1,6 +1,8 @@
 import frappe
 from frappe.exceptions import ValidationError
-from frappe.tests import IntegrationTestCase, UnitTestCase
+
+from funder_management_system.tests.compat import IntegrationTestCase, UnitTestCase
+from funder_management_system.utils import ensure_financial_year
 
 # On IntegrationTestCase, the doctype test records and all
 # link-field test record dependencies are recursively loaded
@@ -51,28 +53,33 @@ class IntegrationTestBudgetPlan(IntegrationTestCase):
 	Use this class for testing interactions between multiple components.
 	"""
 
+	def new_budget_plan(self):
+		"""A Budget Plan ready to insert. Budget Plans are named by the user, so the name is given."""
+		return frappe.get_doc(
+			{
+				"doctype": "Budget Plan",
+				"name": f"Test Budget Plan {frappe.generate_hash(length=6)}",
+				"financial_year": ensure_financial_year("2025-26"),
+				"currency": "USD",
+			}
+		)
+
 	def test_create_budget_plan(self):
 		"""Test creating a Budget Plan"""
-		budget_plan = frappe.get_doc(
-			{"doctype": "Budget Plan", "financial_year": "2025-26", "currency": "USD"}
-		)
+		budget_plan = self.new_budget_plan()
 		budget_plan.insert()
-		self.assertIsNotNone(budget_plan.name)
+		self.assertTrue(frappe.db.exists("Budget Plan", budget_plan.name))
 
 	def test_budget_plan_submission(self):
 		"""Test submitting a Budget Plan"""
-		budget_plan = frappe.get_doc(
-			{"doctype": "Budget Plan", "financial_year": "2025-26", "currency": "USD"}
-		)
+		budget_plan = self.new_budget_plan()
 		budget_plan.insert()
 		budget_plan.submit()
 		self.assertEqual(budget_plan.docstatus, 1)
 
 	def test_budget_plan_deletion(self):
 		"""Test deleting a Budget Plan"""
-		budget_plan = frappe.get_doc(
-			{"doctype": "Budget Plan", "financial_year": "2025-26", "currency": "USD"}
-		)
+		budget_plan = self.new_budget_plan()
 		budget_plan.insert()
 		budget_plan.delete()
 		self.assertIsNone(frappe.get_value("Budget Plan", budget_plan.name, "name"))

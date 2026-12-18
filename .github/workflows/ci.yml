@@ -106,5 +106,8 @@ jobs:
         working-directory: /home/runner/frappe-bench
         run: |
           bench --site test_site set-config allow_tests true
+          # The app creates its roles, custom fields and permissions on migrate.
+          bench --site test_site migrate
+          bench --site test_site run-tests --app funder_management_system
         env:
           TYPE: server
