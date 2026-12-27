@@ -3,10 +3,40 @@
 
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
+
+from funder_management_system.utils import get_site_currency
 
 
 class BudgetPlan(Document):
+	def validate(self):
+		self.validate_currency()
+
+	def validate_currency(self):
+		"""A Budget Plan is in the site's currency.
+
+		Grants, tranches and expenses carry no currency of their own: they are all amounts in
+		the site's currency. A plan in another currency would be compared with them, and added
+		to other plans, as if it were the same money. The form fills the currency in and locks
+		it, so this is for plans that arrive another way: an import, the API or a script.
+
+		A site that has not chosen a currency has nothing to compare with, so nothing is refused.
+		"""
+		site_currency = get_site_currency()
+		if not site_currency:
+			return
+
+		if not self.currency:
+			self.currency = site_currency
+		elif self.currency != site_currency:
+			frappe.throw(
+				_("Budget Plans are kept in {0}, the currency of this site. {1} cannot be used.").format(
+					frappe.bold(site_currency), frappe.bold(self.currency)
+				),
+				title=_("Different Currency"),
+			)
+
 	def before_save(self):
 		total_q1 = 0
 		total_q2 = 0
@@ -40,7 +70,7 @@ class BudgetPlan(Document):
 
 
 @frappe.whitelist()
-def get_budget_detail(template_name):
+def get_budget_detail(template_name: str):
 	template = frappe.get_doc("Budget Plan Template", template_name)
 
 	child_table_data = []

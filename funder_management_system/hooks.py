@@ -56,6 +56,12 @@ app_include_js = [
 
 # include js in page
 # page_js = {"page" : "public/js/file.js"}
+# The three dashboards share one script. It is appended to each page's own script.
+page_js = {
+	"fundraising-dashboard": "public/js/fms_dashboard_page.js",
+	"cashflow-dashboard": "public/js/fms_dashboard_page.js",
+	"donor-acquisition-ma": "public/js/fms_dashboard_page.js",
+}
 
 # include js in doctype views
 doctype_list_js = {

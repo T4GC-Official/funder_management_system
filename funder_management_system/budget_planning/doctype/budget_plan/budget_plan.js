@@ -20,6 +20,13 @@ frappe.ui.form.on("Budget Plan", {
             }
         }
 
+        // The currency is filled in from the site's settings and locked: Budget Plans are kept
+        // in the site's currency, and the server refuses any other. A draft that has another
+        // currency, or none, could never be saved with the field locked, so there it is opened.
+        const site_currency = frappe.sys_defaults.currency;
+        const currency_is_right = Boolean(frm.doc.currency) && frm.doc.currency === site_currency;
+        frm.set_df_property("currency", "read_only", currency_is_right ? 1 : 0);
+
         // Only update totals when form first loads, not after auto-save
         if (!is_updating_totals) update_totals(frm);
     },

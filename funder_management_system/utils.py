@@ -4,7 +4,6 @@ from datetime import date, datetime
 
 import frappe
 from frappe import _
-from frappe.share import set_permission
 from frappe.utils import cint, getdate
 
 from .role_management import create_roles_if_missing, patch_roles_with_default_app
@@ -186,25 +185,9 @@ def set_default_workspace(doc, method):
 		frappe.msgprint(f"Default workspace set to 'Main Workspace' for {doc.name}")
 
 
-def share_custom_number_cards_with_everyone():
-	cards = [
-		"Churn Rate In Current Financial Year",
-		"Conversion Rate in Current Financial Year",
-		"Total Active Donors - Current FY",
-		"Total Active Grant Agreements - Currrent FY",
-		"Total Funds Received - Current FY",
-		"Total Expenses - Current FY",
-	]
-
-	for card in cards:
-		try:
-			set_permission(
-				doctype="Number Card", name=card, user=None, permission_to="read", value=1, everyone=1
-			)
-			frappe.db.commit()
-			print(f"Shared {card} with everyone.")
-		except Exception as e:
-			frappe.log_error(title="Failed to Share Number Card with Everyone", message=f"{card}: {str(e)}")
+def get_site_currency():
+	"""The currency the site works in, from System Settings. None when none has been chosen."""
+	return frappe.defaults.get_global_default("currency")
 
 
 @frappe.whitelist()

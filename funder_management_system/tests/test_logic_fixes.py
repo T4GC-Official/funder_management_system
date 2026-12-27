@@ -127,7 +127,7 @@ def make_budget_plan(financial_year, rows, submit=True):
 			"doctype": "Budget Plan",
 			"name": f"BP {uid()}",
 			"financial_year": financial_year,
-			"currency": "INR",
+			"currency": frappe.defaults.get_global_default("currency") or "INR",
 			"budget_breakdown": [
 				{
 					"budget_category": category,

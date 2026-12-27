@@ -1,10 +1,23 @@
 import frappe
 
+from funder_management_system.dashboard_access import (
+	DONOR_ACQUISITION_DASHBOARD,
+	FUNDRAISING_DASHBOARD,
+	dashboard_method,
+	is_system_manager,
+)
 from funder_management_system.utils import get_current_financial_year, total_conversion
+
+# These figures are the current-year versions of the ones on the dashboard pages, so they are
+# for the same people. Frappe itself shows custom number cards to System Managers, who
+# therefore keep access wherever a card has been placed.
+fundraising_card = dashboard_method(FUNDRAISING_DASHBOARD, also_allow=is_system_manager)
+donor_acquisition_card = dashboard_method(DONOR_ACQUISITION_DASHBOARD, also_allow=is_system_manager)
 
 
 @frappe.whitelist()
-def get_total_leads_by_finanacial_year(financial_year=None):
+@donor_acquisition_card
+def get_total_leads_by_finanacial_year(financial_year: str | None = None):
 	if not financial_year:
 		financial_year = get_current_financial_year()
 
@@ -14,7 +27,8 @@ def get_total_leads_by_finanacial_year(financial_year=None):
 
 
 @frappe.whitelist()
-def get_conversion_rate_by_fy(financial_year=None):
+@donor_acquisition_card
+def get_conversion_rate_by_fy(financial_year: str | None = None):
 	if not financial_year:
 		financial_year = get_current_financial_year()
 
@@ -30,7 +44,8 @@ def get_conversion_rate_by_fy(financial_year=None):
 
 
 @frappe.whitelist()
-def get_churn_rate_fy(financial_year=None):
+@donor_acquisition_card
+def get_churn_rate_fy(financial_year: str | None = None):
 	if not financial_year:
 		financial_year = get_current_financial_year()
 
@@ -47,6 +62,7 @@ def get_churn_rate_fy(financial_year=None):
 
 
 @frappe.whitelist()
+@fundraising_card
 def get_total_funds_received_current_fy():
 	current_fy = get_current_financial_year()
 
@@ -67,6 +83,7 @@ def get_total_funds_received_current_fy():
 
 
 @frappe.whitelist()
+@fundraising_card
 def get_total_expenditure_current_fy():
 	current_fy = get_current_financial_year()
 	total = (
@@ -85,6 +102,7 @@ def get_total_expenditure_current_fy():
 
 
 @frappe.whitelist()
+@fundraising_card
 def get_total_active_donors_current_fy():
 	current_fy = get_current_financial_year()
 
@@ -109,6 +127,7 @@ def get_total_active_donors_current_fy():
 
 
 @frappe.whitelist()
+@fundraising_card
 def get_total_active_grant_agreements_current_fy():
 	current_fy = get_current_financial_year()
 	start_year = int(current_fy.split("-")[0])

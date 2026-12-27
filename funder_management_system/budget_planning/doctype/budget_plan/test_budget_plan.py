@@ -2,7 +2,7 @@ import frappe
 from frappe.exceptions import LinkValidationError, MandatoryError, NonNegativeError
 
 from funder_management_system.tests.compat import IntegrationTestCase, UnitTestCase
-from funder_management_system.utils import ensure_financial_year
+from funder_management_system.utils import ensure_financial_year, get_site_currency
 
 # On IntegrationTestCase, the doctype test records and all
 # link-field test record dependencies are recursively loaded
@@ -21,7 +21,8 @@ def valid_budget_plan():
 			"doctype": "Budget Plan",
 			"name": f"Test Budget Plan {frappe.generate_hash(length=6)}",
 			"financial_year": ensure_financial_year("2025-26"),
-			"currency": "USD",
+			# Budget Plans are kept in the site's currency.
+			"currency": get_site_currency() or "USD",
 		}
 	)
 
