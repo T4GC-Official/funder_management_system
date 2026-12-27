@@ -3,22 +3,33 @@
 
 frappe.query_reports["Budget Plan Report"] = {
 	filters: [
-		// {
-		// 	"fieldname": "my_filter",
-		// 	"label": __("My Filter"),
-		// 	"fieldtype": "Data",
-		// 	"reqd": 1,
-		// },
+		{
+			fieldname: "financial_year",
+			label: __("Financial Year"),
+			fieldtype: "Link",
+			options: "Financial Year",
+			// Opens on the current year. Cleared, the report lists every year.
+			default: frappe.fms.reports.current_financial_year(),
+		},
+		{
+			fieldname: "status",
+			label: __("Status"),
+			fieldtype: "Select",
+			// Left empty, drafts and submitted plans are listed. Cancelled plans are
+			// listed only when picked here.
+			options: ["", "Draft", "Submitted", "Cancelled"],
+		},
 	],
-	onload: function(report) {
-        report.page.add_inner_button(__('Go to Main Workspace'), function() {
-			frappe.set_route('app', 'main-workspace');
-        });
-		report.page.add_inner_button(__('Donation vs Utilisation Report'), function() {
-			frappe.set_route('query-report', 'Donation vs Utilisation Report');
-        }, __('Reports'));
-		report.page.add_inner_button(__('Budget Vs Utilisation Report'), function() {
-			frappe.set_route('query-report', 'Budget vs Utilisation Report');
-        }, __('Reports'));
-    }
+
+	formatter(value, row, column, data, default_formatter) {
+		return frappe.fms.reports.format_cell(value, row, column, data, default_formatter, "name");
+	},
+
+	after_datatable_render(datatable) {
+		frappe.fms.reports.after_render(datatable);
+	},
+
+	onload(report) {
+		frappe.fms.reports.add_buttons(report, "Budget Plan Report");
+	},
 };

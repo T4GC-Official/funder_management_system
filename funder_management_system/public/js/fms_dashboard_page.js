@@ -10,7 +10,7 @@ frappe.provide("frappe.fms");
 
 frappe.fms.DASHBOARD_REPORTS = [
 	{ label: "Budget vs Utilisation Report", report: "Budget vs Utilisation Report" },
-	{ label: "Donor vs Utilisation Report", report: "Donation vs Utilisation Report" },
+	{ label: "Donation vs Utilisation Report", report: "Donation vs Utilisation Report" },
 	{ label: "Budget Plan Report", report: "Budget Plan Report" },
 ];
 
@@ -49,16 +49,25 @@ frappe.fms.DashboardPage = class DashboardPage {
 		this.page.set_primary_action(primary.label, () => frappe.set_route(...primary.route));
 
 		frappe.fms.DASHBOARD_REPORTS.forEach(({ label, report }) => {
-			this.page.add_inner_button(
-				label,
-				() => frappe.set_route("query-report", report),
-				"Visit Reports"
-			);
+			this.page.add_inner_button(label, () => this.open_report(report), "Visit Reports");
 		});
 
 		// Only this page's buttons: other open pages keep their own look.
 		this.page.page_actions.find(".btn-secondary").addClass("btn-custom-refresh");
 		this.page.page_actions.find(".btn-primary").addClass("btn-custom-leads");
+	}
+
+	// A report opens on the year this dashboard is showing. The reports take one year, so
+	// with several years picked here, or none, the report opens on the current year. The
+	// year is always sent: a report that is already open would otherwise keep the year it
+	// was last given. A report with no year filter ignores it.
+	open_report(report) {
+		const years = this.selected_years();
+		frappe.route_options = {
+			financial_year:
+				years.length === 1 ? years[0] : frappe.fms.reports.current_financial_year(),
+		};
+		frappe.set_route("query-report", report);
 	}
 
 	make_layout() {
