@@ -39,6 +39,7 @@ app_include_js = [
 	"/assets/funder_management_system/js/fms_user_extension.js",
 	"/assets/funder_management_system/js/fms_role_extension.js",
 	"/assets/funder_management_system/js/form_timeline_extension.js",
+	"/assets/funder_management_system/js/fms_reports.js",
 ]
 # app_include_css = "/assets/funder_management_system/css/funder_management_system.css"
 # app_include_js = "/assets/funder_management_system/js/funder_management_system.js"

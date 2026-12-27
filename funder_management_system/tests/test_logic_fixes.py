@@ -226,6 +226,39 @@ def amend(expense_item_name, new_amount):
 	return new
 
 
+def budget_vs_utilisation(**filters):
+	from funder_management_system.utilisation_module.report.budget_vs_utilisation_report.budget_vs_utilisation_report import (
+		get_data,
+	)
+
+	period = filters.get("period")
+	return get_data(frappe._dict(filters), period)
+
+
+def donation_vs_utilisation(**filters):
+	from funder_management_system.engagement_module.report.donation_vs_utilisation_report.donation_vs_utilisation_report import (
+		get_data,
+	)
+
+	return get_data(filters)
+
+
+def report_block(data, fieldname, label):
+	"""The top-level row of a report with this label, followed by the rows beneath it."""
+	start = next(
+		(i for i, row in enumerate(data) if row["indent"] == 0 and row[fieldname] == label),
+		None,
+	)
+	if start is None:
+		return []
+	rows = [data[start]]
+	for row in data[start + 1 :]:
+		if row["indent"] == 0:
+			break
+		rows.append(row)
+	return rows
+
+
 class MoneyFixture:
 	"""Donor + grant (1000, two tranches of 300) + submitted budget plan in a private FY."""
 
@@ -831,10 +864,6 @@ class TestDashboardsAndReports(IntegrationTestCase):
 		self.assertEqual(getdate(end), getdate(f"{start_year + 1}-03-31"))
 
 	def test_14_budget_vs_utilisation_shows_unspent_budgets(self):
-		from funder_management_system.utilisation_module.report.budget_vs_utilisation_report.budget_vs_utilisation_report import (
-			execute,
-		)
-
 		start_year = random_fy_start_year()
 		fy = make_fy(start_year)
 		category, (sub_a, sub_b) = make_category(("Sub A", "Sub B"))
@@ -848,31 +877,19 @@ class TestDashboardsAndReports(IntegrationTestCase):
 			],
 		)
 
-		_columns, data = execute()
+		rows = report_block(budget_vs_utilisation(), "budget_plan", plan.name)
 
-		start = next(
-			(i for i, row in enumerate(data) if row["indent"] == 0 and row["budget_plan"] == plan.name),
-			None,
-		)
-		self.assertIsNotNone(start, "A submitted plan with no expenses must still be listed")
-		rows = [data[start]]
-		for row in data[start + 1 :]:
-			if row["indent"] == 0:
-				break
-			rows.append(row)
-
+		self.assertTrue(rows, "A submitted plan with no expenses must still be listed")
 		self.assertEqual(flt(rows[0]["allocated_amount"]), 600)
 		self.assertEqual(flt(rows[0]["utilised_amount"]), 0)
+		self.assertEqual(flt(rows[0]["remaining_amount"]), 600)
+		# A sub-category is named "Sub A-Cat": under its category the report shows "Sub A".
 		by_label = {row["budget_plan"]: row for row in rows[1:]}
 		self.assertEqual(flt(by_label[category.name]["allocated_amount"]), 600)
-		self.assertEqual(flt(by_label[sub_a.name]["allocated_amount"]), 400)
-		self.assertEqual(flt(by_label[sub_b.name]["allocated_amount"]), 200)
+		self.assertEqual(flt(by_label[sub_a.budget_sub_category]["allocated_amount"]), 400)
+		self.assertEqual(flt(by_label[sub_b.budget_sub_category]["allocated_amount"]), 200)
 
 	def test_15_available_amount_is_received_minus_utilised(self):
-		from funder_management_system.engagement_module.report.donation_vs_utilisation_report.donation_vs_utilisation_report import (
-			get_data,
-		)
-
 		fx = MoneyFixture(
 			total=1000,
 			tranches=[
@@ -883,16 +900,268 @@ class TestDashboardsAndReports(IntegrationTestCase):
 		)
 		fx.utilise([("Rent", 100)])
 
-		data = get_data()
+		donor_row, grant_row, tranche_1, tranche_2 = report_block(
+			donation_vs_utilisation(), "entity", fx.donor.donor_name
+		)
 
-		start = next(i for i, row in enumerate(data) if fx.donor.donor_name in row["entity"])
-		donor_row, grant_row, tranche_1, tranche_2 = data[start : start + 4]
 		self.assertEqual(flt(donor_row["available_amount"]), 200)
 		self.assertEqual(flt(grant_row["available_amount"]), 200)
 		self.assertEqual(flt(tranche_1["available_amount"]), 200)
+		self.assertEqual(flt(tranche_1["received_amount"]), 300)
+		self.assertEqual(getdate(tranche_1["due_date"]), getdate("2020-01-01"))
+		# Nothing received and nothing spent: no received amount to show, and nothing overspent.
+		self.assertIsNone(tranche_2["received_amount"])
 		self.assertEqual(flt(tranche_2["available_amount"]), 0)
-		# Nothing received and nothing spent is not "over-utilised".
-		self.assertIn("green", tranche_2["over_utilised"])
+
+	def test_56_budget_vs_utilisation_adds_up_at_every_level_and_follows_its_filters(self):
+		fx = MoneyFixture(tranches=[{"tranche_amount": 300, "received_on": "2020-01-01"}])
+		fx.utilise([("Rent", 100)])  # booked to Q1; the plan budgets 250 a quarter
+
+		rows = report_block(budget_vs_utilisation(), "budget_plan", fx.plan.name)
+		self.assertEqual([row["indent"] for row in rows], [0, 1, 2])
+		for row in rows:
+			# The same figures at plan, category and sub-category level.
+			self.assertEqual(flt(row["allocated_amount"]), 1000)
+			self.assertEqual(flt(row["utilised_amount"]), 100)
+			self.assertEqual(flt(row["remaining_amount"]), 900)
+			# Percentages are numbers, so they sort and export as numbers.
+			self.assertIsInstance(row["utilisation_percentage"], float)
+			self.assertEqual(row["utilisation_percentage"], 10.0)
+			self.assertEqual(row["q1_utilisation_percentage"], 40.0)
+			self.assertEqual(row["q2_utilisation_percentage"], 0.0)
+
+		# One quarter: the amount columns show that quarter only.
+		q1 = report_block(budget_vs_utilisation(period="Q1"), "budget_plan", fx.plan.name)[0]
+		self.assertEqual(
+			(flt(q1["allocated_amount"]), flt(q1["utilised_amount"]), flt(q1["remaining_amount"])),
+			(250, 100, 150),
+		)
+		self.assertEqual(q1["utilisation_percentage"], 40.0)
+		q2 = report_block(budget_vs_utilisation(period="Q2"), "budget_plan", fx.plan.name)[0]
+		self.assertEqual((flt(q2["allocated_amount"]), flt(q2["utilised_amount"])), (250, 0))
+
+		# The year is private to this test, so the year filter leaves this plan and the total.
+		data = budget_vs_utilisation(financial_year=fx.fy)
+		self.assertEqual([row["budget_plan"] for row in data if row["indent"] == 0], [fx.plan.name, "Total"])
+		self.assertEqual(data, budget_vs_utilisation(budget_plan=fx.plan.name))
+		total = data[-1]
+		self.assertEqual(total.get("is_total_row"), 1)
+		# The total counts the plan once, not once more for its category and sub-category.
+		self.assertEqual((flt(total["allocated_amount"]), flt(total["utilised_amount"])), (1000, 100))
+		self.assertEqual(total["utilisation_percentage"], 10.0)
+
+		# Across every plan the total is the sum of the plan rows.
+		everything = budget_vs_utilisation()
+		plans = [row for row in everything[:-1] if row["indent"] == 0]
+		for field in ("allocated_amount", "utilised_amount", "remaining_amount"):
+			self.assertAlmostEqual(flt(everything[-1][field]), sum(flt(row[field]) for row in plans), 2)
+
+		# A year with no plan gives no rows at all, so the page says "Nothing to show".
+		self.assertEqual(budget_vs_utilisation(financial_year=make_fy(random_fy_start_year())), [])
+
+	def test_57_spending_against_no_budget_has_no_percentage(self):
+		fx = MoneyFixture(tranches=[{"tranche_amount": 300, "received_on": "2020-01-01"}])
+		category, (sub,) = make_category()
+		# Nothing is budgeted for Q1, where the expense is booked; the year has 100.
+		plan = make_budget_plan(fx.fy, [(category.name, sub.name, 0, 100, 0, 0)])
+		make_utilisation(fx.grant, plan, category.name, sub.name, [("Travel", 150)])
+
+		row = report_block(budget_vs_utilisation(), "budget_plan", plan.name)[0]
+		# Over budget for the year: more than 100%, and a negative remainder.
+		self.assertEqual(row["utilisation_percentage"], 150.0)
+		self.assertEqual(flt(row["remaining_amount"]), -50)
+		# Spent with no budget: no percentage, and the amount is there for the browser to see.
+		self.assertIsNone(row["q1_utilisation_percentage"])
+		self.assertEqual(flt(row["q1_utilised_amount"]), 150)
+		# Budgeted and nothing spent is a plain zero.
+		self.assertEqual(row["q2_utilisation_percentage"], 0.0)
+
+		q1 = report_block(budget_vs_utilisation(period="Q1"), "budget_plan", plan.name)[0]
+		self.assertIsNone(q1["utilisation_percentage"])
+		self.assertEqual((flt(q1["allocated_amount"]), flt(q1["remaining_amount"])), (0, -150))
+
+	def test_58_report_cells_are_plain_text_whatever_the_name(self):
+		from funder_management_system.budget_planning.report.budget_plan_report.budget_plan_report import (
+			get_data as budget_plan_report,
+		)
+
+		start_year = random_fy_start_year()
+		fy = make_fy(start_year)
+		org = make_org(f'St. John\'s "Trust" & Co {uid()}')
+		donor = frappe.get_doc(
+			{"doctype": "Donor", "lead_name": make_lead(org).name, "donor_name": org.organisation_name}
+		).insert(ignore_permissions=True)
+		grant = make_grant(donor, start_year)
+		category, (sub,) = make_category()
+		plan = frappe.get_doc(
+			{
+				"doctype": "Budget Plan",
+				"name": f'R&D " onmouseover="x 100% #1 {uid()}',
+				"financial_year": fy,
+				"currency": frappe.defaults.get_global_default("currency") or "INR",
+				"budget_breakdown": [
+					{
+						"budget_category": category.name,
+						"budget_sub_category": sub.name,
+						"quarter_1_budget": 10,
+					}
+				],
+			}
+		).insert(ignore_permissions=True)
+		plan.submit()
+
+		donor_row, grant_row, *tranches = report_block(
+			donation_vs_utilisation(donor=donor.name), "entity", donor.donor_name
+		)
+		# The name as it is, and the document it opens: the browser builds the link.
+		self.assertEqual(donor_row["entity"], donor.donor_name)
+		self.assertEqual((donor_row["link_doctype"], donor_row["link_name"]), ("Donor", donor.name))
+		self.assertEqual(grant_row["entity"], grant.grant_name)
+		self.assertEqual((grant_row["link_doctype"], grant_row["link_name"]), ("Grant Agreement", grant.name))
+		self.assertEqual([row["entity"] for row in tranches], ["Tranche-1", "Tranche-2"])
+		self.assertFalse(any(row.get("link_name") for row in tranches))
+
+		plan_row = report_block(budget_vs_utilisation(financial_year=fy), "budget_plan", plan.name)[0]
+		self.assertEqual((plan_row["link_doctype"], plan_row["link_name"]), ("Budget Plan", plan.name))
+		listed = report_block(budget_plan_report({"financial_year": fy}), "name", plan.name)
+		self.assertEqual((listed[0]["link_doctype"], listed[0]["link_name"]), ("Budget Plan", plan.name))
+		self.assertEqual(listed[0]["docstatus"], "Submitted")
+		# Categories and sub-categories are not links.
+		self.assertFalse(any(row.get("link_name") for row in listed[1:]))
+
+		# No cell of any report carries markup.
+		for data in (
+			donation_vs_utilisation(donor=donor.name),
+			budget_vs_utilisation(financial_year=fy),
+			budget_plan_report({"financial_year": fy}),
+		):
+			for row in data:
+				for value in row.values():
+					if isinstance(value, str):
+						self.assertNotIn("<", value)
+						self.assertNotIn("href", value)
+
+	def test_59_budget_plan_report_counts_only_the_plans_own_lines_and_follows_its_filters(self):
+		from funder_management_system.budget_planning.report.budget_plan_report.budget_plan_report import (
+			execute,
+			get_data,
+		)
+
+		start_year = random_fy_start_year()
+		fy = make_fy(start_year)
+		category, (sub_a, sub_b) = make_category(("Sub A", "Sub B"))
+		lines = [(category.name, sub_a.name, 100, 200, 300, 400), (category.name, sub_b.name, 10, 0, 0, 0)]
+		submitted = make_budget_plan(fy, lines)
+		draft = make_budget_plan(fy, lines[:1], submit=False)
+		cancelled = make_budget_plan(fy, lines[:1])
+		cancelled.cancel()
+
+		# A template with the plan's own name keeps its lines in the same table.
+		template = frappe.get_doc(
+			{
+				"doctype": "Budget Plan Template",
+				"name": submitted.name,
+				"__newname": submitted.name,
+				"budget_detail": [
+					{
+						"budget_category": category.name,
+						"budget_sub_category": sub_a.name,
+						"quarter_1_budget": 9000,
+					}
+				],
+			}
+		).insert(ignore_permissions=True)
+		self.assertEqual(template.name, submitted.name)
+
+		data = get_data({"financial_year": fy})
+		# Submitted before draft; the cancelled plan is not listed unless asked for.
+		self.assertEqual([row["name"] for row in data if row["indent"] == 0], [submitted.name, draft.name])
+
+		plan_row, category_row, sub_a_row, sub_b_row = report_block(data, "name", submitted.name)
+		quarters = [f"total_quarter_{number}_budget" for number in range(1, 5)]
+		self.assertEqual([flt(plan_row[field]) for field in quarters], [110, 200, 300, 400])
+		self.assertEqual([flt(category_row[field]) for field in quarters], [110, 200, 300, 400])
+		self.assertEqual([flt(sub_a_row[field]) for field in quarters], [100, 200, 300, 400])
+		# One Total column, filled at every level.
+		self.assertEqual(
+			[flt(row["total"]) for row in (plan_row, category_row, sub_a_row, sub_b_row)],
+			[1010, 1010, 1000, 10],
+		)
+		self.assertEqual((plan_row["docstatus"], plan_row["financial_year"]), ("Submitted", fy))
+		self.assertEqual((category_row["docstatus"], category_row["financial_year"]), (None, None))
+		self.assertEqual(sub_a_row["name"], sub_a.budget_sub_category)
+
+		def plans(**filters):
+			return [row["name"] for row in get_data({"financial_year": fy, **filters}) if row["indent"] == 0]
+
+		self.assertEqual(plans(status="Draft"), [draft.name])
+		self.assertEqual(plans(status="Submitted"), [submitted.name])
+		self.assertEqual(plans(status="Cancelled"), [cancelled.name])
+		self.assertEqual(get_data({"financial_year": make_fy(random_fy_start_year())}), [])
+
+		columns, _data, _message, _chart, summary = execute({"financial_year": fy})
+		self.assertNotIn("", [column["label"] for column in columns])
+		self.assertEqual(
+			[(item["label"], flt(item["value"])) for item in summary],
+			[("Plans", 2), ("Submitted budget", 1010), ("Draft budget", 1000)],
+		)
+
+	def test_60_donation_vs_utilisation_lists_donors_with_grants_and_totals_them_once(self):
+		from funder_management_system.engagement_module.report.donation_vs_utilisation_report.donation_vs_utilisation_report import (
+			get_donor_options,
+		)
+
+		fx = MoneyFixture(
+			total=1000,
+			tranches=[{"tranche_amount": 300, "received_on": "2020-01-01"}, {"tranche_amount": 300}],
+			total_tranche_amount_received=300,
+		)
+		fx.utilise([("Rent", 100)])
+		second_grant = make_grant(fx.donor, fx.start_year, total=500, tranches=[{"tranche_amount": 500}])
+		without_grant = make_donor()
+
+		data = donation_vs_utilisation()
+		donors = [row for row in data[:-1] if row["indent"] == 0]
+		names = [row["entity"] for row in donors]
+		self.assertIn(fx.donor.donor_name, names)
+		self.assertNotIn(without_grant.donor_name, names)
+		self.assertEqual(names, sorted(names, key=str.casefold))
+
+		# The total counts each donor once, not once more for its grants and tranches.
+		total = data[-1]
+		self.assertEqual(total.get("is_total_row"), 1)
+		for field in ("total_amount", "received_amount", "utilised_amount", "available_amount"):
+			self.assertAlmostEqual(flt(total[field]), sum(flt(row[field]) for row in donors), 2)
+
+		# One donor: its two grants, and a total equal to the donor's own row.
+		one = donation_vs_utilisation(donor=fx.donor.name)
+		self.assertEqual([row["entity"] for row in one if row["indent"] == 0], [fx.donor.donor_name, "Total"])
+		self.assertEqual(
+			sorted(row["entity"] for row in one if row["indent"] == 1),
+			sorted([fx.grant.grant_name, second_grant.grant_name]),
+		)
+		for field in ("total_amount", "received_amount", "utilised_amount", "available_amount"):
+			self.assertEqual(flt(one[-1][field]), flt(one[0][field]))
+		self.assertEqual(
+			(flt(one[0]["total_amount"]), flt(one[0]["received_amount"]), flt(one[0]["utilised_amount"])),
+			(1500, 300, 100),
+		)
+
+		# A status no grant of this donor has leaves nothing, not a donor with empty figures.
+		status = frappe.db.get_value("Grant Agreement", fx.grant.name, "grant_agreement_status")
+		other_status = next(s for s in ("Active", "Expired", "Upcoming") if s != status)
+		self.assertEqual(len(donation_vs_utilisation(donor=fx.donor.name, grant_status=status)), len(one))
+		self.assertEqual(donation_vs_utilisation(donor=fx.donor.name, grant_status=other_status), [])
+
+		# The Donor filter offers the donors of the report, to those who may open the report.
+		options = get_donor_options()
+		self.assertIn(fx.donor.name, options)
+		self.assertNotIn(without_grant.name, options)
+		frappe.set_user("Guest")
+		try:
+			self.assertRaises(frappe.PermissionError, get_donor_options)
+		finally:
+			frappe.set_user("Administrator")
 
 
 class TestReminders(IntegrationTestCase):
