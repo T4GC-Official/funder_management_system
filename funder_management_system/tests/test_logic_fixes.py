@@ -519,6 +519,194 @@ class TestExpenseAndGrantUtilisation(IntegrationTestCase):
 		self.assertTrue(food)
 
 
+def utilisation_doc(fx, rows, tranche="Tranche-1"):
+	"""An unsaved Utilisation Record. rows: dicts that override the default expense row."""
+	ur = frappe.new_doc("Utilisation Record")
+	ur.urn = f"URN-{uid()}"
+	for overrides in rows:
+		row = {
+			"budget_plan": fx.plan.name,
+			"financial_year": fx.plan.financial_year,
+			"donor": fx.grant.donor,
+			"category": fx.category.name,
+			"sub_category": fx.sub_category.name,
+			"utilised_amount": 10,
+			"grant_agreement": fx.grant.name,
+			"quarters": "Q1",
+			"grant_agreement_tranche": tranche,
+			"expense_title": "Expense",
+			"expense_date": today(),
+			"utilisation_status": "New",
+		}
+		row.update(overrides)
+		ur.append("utilisation_child_table", row)
+	return ur
+
+
+class TestUtilisationRecording(IntegrationTestCase):
+	"""What may be added to a Utilisation Record, and what may be removed from it."""
+
+	def test_28_an_expense_needs_a_title_a_date_and_an_amount_above_zero(self):
+		fx = MoneyFixture()
+		incomplete = [
+			{"expense_title": ""},
+			{"expense_title": "   "},
+			{"expense_date": None},
+			{"utilised_amount": 0},
+			{"utilised_amount": -50},
+		]
+
+		for overrides in incomplete:
+			with self.subTest(overrides=overrides):
+				with self.assertRaises(frappe.ValidationError):
+					utilisation_doc(fx, [overrides]).insert(ignore_permissions=True)
+
+		self.assertEqual(frappe.db.count("Expense Item", {"grant_agreement": fx.grant.name}), 0)
+		self.assertEqual(tranche_expenditure(fx.grant.name), 0)
+
+	def test_29_expense_item_rules_hold_without_the_utilisation_record(self):
+		fx = MoneyFixture()
+		urn = fx.utilise([("Rent", 100)])
+		(original,) = expense_items(urn)
+		frappe.get_doc("Expense Item", original).cancel()
+
+		# An amended copy is edited on the Expense Item form, not on the Utilisation Record.
+		with self.assertRaises(frappe.ValidationError):
+			amend(original, -5)
+		with self.assertRaises(frappe.ValidationError):
+			amend(original, 0)
+
+		self.assertEqual(tranche_expenditure(fx.grant.name), 0)
+
+	def test_30_older_incomplete_rows_do_not_block_other_expenses(self):
+		fx = MoneyFixture()
+		urn = fx.utilise([("Rent", 100), ("Old entry", 40)])
+		rent, old = expense_items(urn)
+
+		# Records saved before the rules existed: a submitted expense with no title and a
+		# negative amount, and a row that was never turned into an Expense Item.
+		frappe.db.set_value("Expense Item", old, {"expense_title": "", "utilised_amount": -40})
+		frappe.db.set_value(
+			"Expense Item Child Table",
+			{"parent": urn, "expenditure_record_name": old},
+			{"expense_title": "", "utilised_amount": -40},
+		)
+		stuck = frappe.get_doc(
+			{
+				"doctype": "Expense Item Child Table",
+				"parent": urn,
+				"parenttype": "Utilisation Record",
+				"parentfield": "utilisation_child_table",
+				"idx": 3,
+				"utilisation_status": "New",
+				"utilised_amount": -5,
+			}
+		)
+		stuck.db_insert()
+
+		# Cancelling saves the whole Utilisation Record again; the old rows must not stop it.
+		frappe.get_doc("Expense Item", rent).cancel()
+		frappe.get_doc("Expense Item", old).cancel()
+
+		self.assertEqual(expense_items(urn, docstatus=1), [])
+		self.assertEqual(tranche_expenditure(fx.grant.name), 0)
+		self.assertEqual(len(ur_rows(urn)), 3)
+
+	def test_31_a_failed_row_is_named_and_can_be_removed(self):
+		fx = MoneyFixture()
+		ur = utilisation_doc(
+			fx,
+			[
+				{"expense_title": "Good one", "utilised_amount": 30},
+				{"expense_title": "Bad tranche", "grant_agreement_tranche": "No Such Tranche"},
+				{"expense_title": "Good two", "utilised_amount": 20},
+			],
+		)
+		ur.insert(ignore_permissions=True)
+
+		frappe.clear_messages()
+		result = create_utilisation_entries(ur.name)
+
+		self.assertFalse(result["status"])
+		shown = frappe.get_message_log()[-1]
+		message = shown if isinstance(shown, str) else shown.get("message", "")
+		self.assertIn("row 2", message)
+		self.assertIn("Bad tranche", message)
+		self.assertEqual([r.utilisation_status for r in ur_rows(ur.name)], ["New", "New", "New"])
+		self.assertEqual(expense_items(ur.name), [])
+
+		# The row that cannot be processed was never submitted, so it can be taken out.
+		ur.reload()
+		ur.set("utilisation_child_table", [r for r in ur.utilisation_child_table if r.idx != 2])
+		ur.save()
+		result = create_utilisation_entries(ur.name)
+
+		self.assertTrue(result["status"])
+		self.assertEqual(len(expense_items(ur.name, docstatus=1)), 2)
+		self.assertEqual(tranche_expenditure(fx.grant.name), 50)
+
+	def test_32_a_row_with_an_expense_item_stays_on_the_record(self):
+		fx = MoneyFixture()
+		urn = fx.utilise([("Rent", 100), ("Travel", 60)])
+		rent, travel = expense_items(urn)
+
+		def save_without(expense_item):
+			ur = frappe.get_doc("Utilisation Record", urn)
+			ur.set(
+				"utilisation_child_table",
+				[r for r in ur.utilisation_child_table if r.expenditure_record_name != expense_item],
+			)
+			ur.save()
+
+		# Submitted: the money is counted, so the row cannot go.
+		with self.assertRaises(frappe.ValidationError):
+			save_without(rent)
+
+		# Unlinking the row instead of deleting it must not be a way round the rule.
+		ur = frappe.get_doc("Utilisation Record", urn)
+		ur.utilisation_child_table[0].expenditure_record_name = None
+		with self.assertRaises(frappe.ValidationError):
+			ur.save()
+
+		# Emptying the table, as the grid's "Delete All" does, is refused as well.
+		ur.reload()
+		ur.set("utilisation_child_table", [])
+		with self.assertRaises(frappe.ValidationError):
+			ur.save()
+
+		# Cancelled: the Expense Item still exists, so its row stays as the history of it.
+		frappe.get_doc("Expense Item", rent).cancel()
+		with self.assertRaises(frappe.ValidationError):
+			save_without(rent)
+
+		self.assertEqual(
+			[(r.expenditure_record_name, r.utilisation_status) for r in ur_rows(urn)],
+			[(rent, "Cancelled"), (travel, "Submitted")],
+		)
+		self.assertEqual(tranche_expenditure(fx.grant.name), 60)
+
+		# The row goes only together with its Expense Item.
+		frappe.delete_doc("Expense Item", rent)
+
+		self.assertEqual([r.expenditure_record_name for r in ur_rows(urn)], [travel])
+		self.assertEqual(tranche_expenditure(fx.grant.name), 60)
+
+	def test_33_an_amended_expense_takes_over_the_row_of_the_one_it_replaces(self):
+		fx = MoneyFixture()
+		urn = fx.utilise([("Rent", 100)])
+		(original,) = expense_items(urn)
+		frappe.get_doc("Expense Item", original).cancel()
+
+		amended = amend(original, 80)
+		amended.submit()
+
+		self.assertEqual(
+			[(r.expenditure_record_name, r.utilisation_status, r.utilised_amount) for r in ur_rows(urn)],
+			[(amended.name, "Amended", 80)],
+		)
+		self.assertEqual(tranche_expenditure(fx.grant.name), 80)
+
+
 class TestDashboardsAndReports(IntegrationTestCase):
 	"""Findings 9-15."""
 
