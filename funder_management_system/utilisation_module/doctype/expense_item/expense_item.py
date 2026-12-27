@@ -4,7 +4,7 @@
 import frappe  # type: ignore
 from frappe import _  # type: ignore
 from frappe.model.document import Document  # type: ignore
-from frappe.utils import flt  # type: ignore
+from frappe.utils import cstr, escape_html, flt  # type: ignore
 
 from funder_management_system.engagement_module.doctype.grant_agreement.grant_agreement import (
 	update_total_grant_amount_utilised,
@@ -19,6 +19,16 @@ loger_update_total = frappe.logger("total_grant_amount", allow_site=True, file_c
 
 
 class ExpenseItem(Document):
+	def validate(self):
+		"""An expense needs a title, a date and an amount above zero.
+
+		Frappe does not run this on cancel, so an older Expense Item that breaks these
+		rules can still be cancelled.
+		"""
+		errors = get_expense_detail_errors(self)
+		if errors:
+			frappe.throw(", ".join(errors), title=_("Incomplete Expense"))
+
 	def on_submit(self):
 		"""Count the expense against its tranche and reflect it in the Utilisation Record.
 
@@ -64,6 +74,8 @@ class ExpenseItem(Document):
 			]
 			if len(remaining_rows) != len(utilisation_record.utilisation_child_table):
 				utilisation_record.set("utilisation_child_table", remaining_rows)
+				# The record keeps every row that has an Expense Item, except for this one.
+				utilisation_record.flags.deleted_expense_item = self.name
 				logger.debug(
 					f"Expense item {self.name} removed from Utilisation Record {utilisation_record.name}"
 				)
@@ -131,8 +143,11 @@ def create_utilisation_entries(document_name: str):
 		logger.error(f"Error creating utilisation records: {e!s}")
 		frappe.log_error(frappe.get_traceback(), "Utilisation Creation Error")
 		frappe.clear_last_message()
+		# Name the row that failed, so it can be corrected or removed from the record.
 		frappe.msgprint(
-			_("No Expense Items were created because one of the rows failed: {0}").format(str(e)),
+			_("No Expense Items were created because row {0} ({1}) failed: {2}").format(
+				row.idx, escape_html(cstr(row.expense_title).strip() or _("no title")), str(e)
+			),
 			title=_("Utilisation Entries Not Created"),
 			indicator="red",
 		)
@@ -151,6 +166,22 @@ def create_utilisation_entries(document_name: str):
 		"status": True,
 		"message": f"Successfully created {count} utilisation records for {document_name}",
 	}
+
+
+def get_expense_detail_errors(doc):
+	"""Reasons why an expense's own details cannot be recorded, as a list of messages.
+
+	Works for an Expense Item and for a Utilisation Record row: both hold the title,
+	date and amount under the same fieldnames.
+	"""
+	errors = []
+	if not cstr(doc.get("expense_title")).strip():
+		errors.append(_("Expense Title is required"))
+	if not doc.get("expense_date"):
+		errors.append(_("Expense Date is required"))
+	if flt(doc.get("utilised_amount")) <= 0:
+		errors.append(_("Amount must be more than zero"))
+	return errors
 
 
 def get_submitted_total_for_tranche(grant_agreement_name, grant_agreement_tranche):

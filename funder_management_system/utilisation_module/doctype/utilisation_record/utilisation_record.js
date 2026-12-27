@@ -16,10 +16,12 @@ frappe.ui.form.on("Utilisation Record", {
             frm.trigger("check_if_child_table_is_updated");
         }
 
-        // Restrict child table editing
-        ["cannot_add_rows", "cannot_delete_rows", "cannot_delete_all_rows"].forEach(prop =>
-            frm.set_df_property("utilisation_child_table", prop, true)
-        );
+        // Rows are added with the "Add Expense" button only. A row can be removed while it is
+        // still "New": see before_utilisation_child_table_remove at the end of this file.
+        frm.set_df_property("utilisation_child_table", "cannot_add_rows", true);
+        // "Delete All" empties the table without running that check, so it is not offered.
+        // "Delete" stays: it checks each selected row.
+        frm.fields_dict.utilisation_child_table.grid.remove_all_rows_button?.addClass("d-none");
 
         frm.set_df_property("grant_agreement", "only_select", 1);
     },
@@ -36,21 +38,32 @@ frappe.ui.form.on("Utilisation Record", {
         });
     },
     before_save: function (frm) {
-        frm.set_value('budget', null);
-        frm.set_value('grant_agreement', null);
-        frm.set_value('grant_tranche_name', null);
-        frm.set_value("financial_year", null);
-        frm.set_value("donor", null);
-        frm.set_value("budget_category", null);
-        frm.set_value("budget_sub_category", null);
-        frm.set_value("expenditure", 0);
-        frm.set_value("expense_title", null);
-        frm.set_value("expense_date", null);
-        frm.set_value("quarters", null);
+        // An amount still in the entry fields is an expense that was typed but never added.
+        // Saving clears those fields, so ask before it is lost.
+        if (!frm.doc.expenditure) {
+            clearEntryFields(frm);
+            return;
+        }
 
+        return askAboutPendingExpense(frm).then(choice => {
+            if (choice === "add" && !addExpenseRow(frm)) {
+                choice = "edit";
+            }
+            if (choice === "edit") {
+                // Frappe checks this after before_save and stops the save.
+                frappe.validated = false;
+                return;
+            }
+            clearEntryFields(frm);
+        });
     },
 
     after_save(frm) {
+        // Frappe also fires after_save for a save the server refused when the site hides error
+        // tracebacks. The form is still unsaved then: creating expenses would be wrong, and the
+        // call's own message would replace the reason for the refusal.
+        if (frm.is_new() || frm.is_dirty()) return;
+
         frappe.call({
             method: "funder_management_system.utilisation_module.doctype.expense_item.expense_item.create_utilisation_entries",
             args: { document_name: frm.doc.name },
@@ -107,7 +120,8 @@ frappe.ui.form.on("Utilisation Record", {
     set_financial_year(frm) {
         frappe.db.get_list("Financial Year", {
             fields: ["financial_year"],
-            order_by: "financial_year DESC"
+            order_by: "financial_year DESC",
+            limit: 0
         }).then(response => {
             const options = response.map(doc => doc.financial_year).join("\n");
             frm.set_df_property("financial_year", "options", options);
@@ -120,7 +134,8 @@ frappe.ui.form.on("Utilisation Record", {
             filters: {
                 financial_year: frm.doc.financial_year,
                 docstatus: 1
-            }
+            },
+            limit: 0
         }).then(response => {
             const options = response.map(doc => doc.name).join("\n");
             frm.set_df_property("budget", "options", options || "");
@@ -136,7 +151,8 @@ frappe.ui.form.on("Utilisation Record", {
 
         frappe.db.get_list("Budget Sub-Category", {
             fields: ["name", "budget_sub_category"],
-            filters: { budget_category: frm.doc.budget_category }
+            filters: { budget_category: frm.doc.budget_category },
+            limit: 0
         }).then(response => {
             // Create a mapping from display name to document ID
             frm.budget_sub_category_map = {};
@@ -152,7 +168,8 @@ frappe.ui.form.on("Utilisation Record", {
     set_donor_list(frm) {
         frappe.db.get_list("Donor", {
             fields: ["donor_name"],
-            order_by: "donor_name"
+            order_by: "donor_name",
+            limit: 0
         }).then(response => {
             const options = response.map(doc => doc.donor_name).join("\n");
             frm.set_df_property("donor", "options", options || "");
@@ -189,44 +206,130 @@ frappe.ui.form.on("Utilisation Record", {
     },
 
     create_expense_record(frm) {
-        const requiredFields = [
-            "financial_year", "budget", "donor", "grant_agreement", "grant_tranche_name",
-            "quarters", "budget_category", "budget_sub_category", "expenditure"
-        ];
-
-        const missingField = requiredFields.find(f => !frm.doc[f]);
-        if (missingField) {
-            frm.fields_dict[missingField]?.set_focus();
-            frappe.throw("Please fill in all the required fields.");
-            return;
+        const problem = getEntryProblem(frm);
+        if (problem) {
+            frm.fields_dict[problem.field]?.set_focus();
+            frappe.throw(problem.message);
         }
 
-        const data = {
-            financial_year: frm.doc.financial_year,
-            budget_plan: frm.doc.budget,
-            quarters: frm.doc.quarters,
-            donor: frm.doc.donor,
-            expense_title: frm.doc.expense_title,
-            expense_date: frm.doc.expense_date,
-            grant_agreement: frm.doc.grant_agreement,
-            grant_agreement_tranche: frm.doc.grant_tranche_name,
-            category: frm.doc.budget_category,
-            sub_category: frm.budget_sub_category_map?.[frm.doc.budget_sub_category] || frm.doc.budget_sub_category,
-            utilised_amount: frm.doc.expenditure
-        };
+        addExpenseRow(frm);
+    }
+});
 
-        frm.add_child("utilisation_child_table", data);
-        frm.refresh_field("utilisation_child_table");
+// Only a "New" row can be removed: it has no Expense Item yet. Submitted, amended and cancelled
+// rows stay. The server enforces the same rule (UtilisationRecord.keep_recorded_expenses).
+frappe.ui.form.on("Expense Item Child Table", {
+    before_utilisation_child_table_remove(frm, cdt, cdn) {
+        const row = locals[cdt][cdn];
+        if (row.utilisation_status === "New") return;
 
-        // Clear form fields after adding
-        ["grant_tranche_name", "budget_category", "budget_sub_category", "expenditure"]
-            .forEach(f => frm.set_value(f, null));
+        const message = __("Only expenses with the status New can be removed here. Submitted, amended and cancelled expenses stay on the record. To undo a submitted expense, cancel its Expense Item.");
+        // "Delete" asks once for every selected row: explain once, then only refuse.
+        const already_explained = frm.remove_refused_timer;
+        clearTimeout(frm.remove_refused_timer);
+        frm.remove_refused_timer = setTimeout(() => (frm.remove_refused_timer = null), 1500);
+        if (already_explained) throw new Error(message);
+        frappe.throw(message);
     }
 });
 
 // --------------------------
 // Helper Functions
 // --------------------------
+
+// Everything "Add Expense" needs, in the order the fields appear on the form.
+const ENTRY_FIELDS = [
+    "financial_year", "budget", "budget_category", "budget_sub_category", "quarters",
+    "donor", "grant_agreement", "grant_tranche_name",
+    "expense_title", "expense_date", "expenditure"
+];
+
+// Returns { field, message } for the first thing wrong with the typed expense, or null.
+function getEntryProblem(frm) {
+    const missing = ENTRY_FIELDS.find(f => !String(frm.doc[f] ?? "").trim() || frm.doc[f] === 0);
+    if (missing) {
+        const label = __(frm.fields_dict[missing]?.df.label || missing);
+        return { field: missing, message: __("{0} is required to add an expense.", [label]) };
+    }
+    if (flt(frm.doc.expenditure) <= 0) {
+        return { field: "expenditure", message: __("Amount must be more than zero.") };
+    }
+    return null;
+}
+
+// Moves the typed expense into the table as a "New" row. Returns false if it is incomplete.
+function addExpenseRow(frm) {
+    const problem = getEntryProblem(frm);
+    if (problem) {
+        frappe.msgprint({ title: __("Expense Not Added"), message: problem.message, indicator: "red" });
+        return false;
+    }
+
+    frm.add_child("utilisation_child_table", {
+        financial_year: frm.doc.financial_year,
+        budget_plan: frm.doc.budget,
+        quarters: frm.doc.quarters,
+        donor: frm.doc.donor,
+        expense_title: frm.doc.expense_title,
+        expense_date: frm.doc.expense_date,
+        grant_agreement: frm.doc.grant_agreement,
+        grant_agreement_tranche: frm.doc.grant_tranche_name,
+        category: frm.doc.budget_category,
+        sub_category: frm.budget_sub_category_map?.[frm.doc.budget_sub_category] || frm.doc.budget_sub_category,
+        utilised_amount: frm.doc.expenditure
+    });
+    frm.refresh_field("utilisation_child_table");
+
+    // Clear form fields after adding
+    ["grant_tranche_name", "budget_category", "budget_sub_category", "expenditure"]
+        .forEach(f => frm.set_value(f, null));
+    return true;
+}
+
+// The entry fields are only a scratch area for "Add Expense"; they are not kept on the record.
+function clearEntryFields(frm) {
+    frm.set_value('budget', null);
+    frm.set_value('grant_agreement', null);
+    frm.set_value('grant_tranche_name', null);
+    frm.set_value("financial_year", null);
+    frm.set_value("donor", null);
+    frm.set_value("budget_category", null);
+    frm.set_value("budget_sub_category", null);
+    frm.set_value("expenditure", 0);
+    frm.set_value("expense_title", null);
+    frm.set_value("expense_date", null);
+    frm.set_value("quarters", null);
+}
+
+// Resolves to "add", "skip" (save without it) or "edit" (keep editing, also when closed).
+function askAboutPendingExpense(frm) {
+    return new Promise(resolve => {
+        let choice = "edit";
+        const title = frappe.utils.escape_html(frm.doc.expense_title || __("An expense"));
+        const dialog = new frappe.ui.Dialog({
+            title: __("One expense is not added yet"),
+            primary_action_label: __("Add it and save"),
+            primary_action() {
+                choice = "add";
+                dialog.hide();
+            },
+            secondary_action_label: __("Save without it"),
+            secondary_action() {
+                choice = "skip";
+                dialog.hide();
+            },
+            on_hide() {
+                resolve(choice);
+            }
+        });
+        dialog.$body.append($("<p>").html(__(
+            "{0} for {1} is typed in but was not added to the list. Saving now will leave it out.",
+            [`<b>${title}</b>`, format_currency(frm.doc.expenditure)]
+        )));
+        dialog.add_custom_action(__("Keep editing"), () => dialog.hide());
+        dialog.show();
+    });
+}
 
 function loadTranches(frm) {
     if (!frm.doc.grant_agreement) {
