@@ -100,7 +100,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Grant Utilisation",
-   "link_count": 2,
+   "link_count": 4,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -121,6 +121,26 @@
    "label": "Expense Items",
    "link_count": 0,
    "link_to": "Expense Item",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Tally Import",
+   "link_count": 0,
+   "link_to": "Tally Import",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Tally Settings",
+   "link_count": 0,
+   "link_to": "Tally Settings",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -186,7 +206,7 @@
    "type": "Link"
   }
  ],
- "modified": "2025-08-13 12:21:57.905788",
+ "modified": "2026-12-26 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Funder Management System",
  "name": "Main Workspace",

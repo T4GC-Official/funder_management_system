@@ -51,6 +51,22 @@ A comprehensive Frappe-based application designed to streamline funder and grant
   - Module-level permission controls
   - Audit history for all transactions
 
+## Importing expenses from Tally
+
+Expenses are entered in TallyPrime and imported into FMS from a Day Book file.
+
+1. **Set up once.** In **Tally Settings**, use *Download Donors and Grants for Tally* and import that file as masters in Tally, with *Ignore Duplicates* for masters that already exist. Any other choice can move your existing ledgers to another group. This creates one cost centre per grant. Cost centres that already exist can be mapped instead.
+2. **In Tally**, enter expenses as usual and choose the grant's cost centre. Export the Day Book with the file format *XML (Data Interchange)*, for example once a month.
+3. **In FMS**, create a **Tally Import** and attach the file. Fill in what is marked *Review*, then choose *Import Ready Rows*. Each row becomes a submitted Expense Item.
+
+The same period can be imported again. Vouchers that did not change are left alone. Vouchers that were changed or cancelled in Tally are listed, and the earlier Expense Item is only replaced or cancelled after *Skip* is cleared.
+
+With a file, a voucher that is **deleted** in Tally is simply missing, so FMS cannot notice it. Cancel vouchers in Tally (Alt+X) instead of deleting them, or use the connector or add-on below.
+
+Tally's files are large, about 30 KB per voucher. The upload limit is *Max File Size* in System Settings, 5 MB by default, which is roughly 150 vouchers. Raise the limit, export a shorter period, or use the connector.
+
+To send vouchers without a file, use the connector or the Tally add-on in [tally-tools](tally-tools/README.md).
+
 ## Installation
 
 ### Prerequisites

@@ -1,0 +1,238 @@
+{
+ "actions": [],
+ "autoname": "format:TI-{YYYY}-{####}",
+ "creation": "2026-12-26 02:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tally_file",
+  "column_break_file",
+  "status",
+  "tally_company",
+  "source",
+  "whole_period",
+  "tally_company_id",
+  "error_message",
+  "summary_section",
+  "from_date",
+  "to_date",
+  "column_break_s1",
+  "ready_count",
+  "review_count",
+  "column_break_s2",
+  "imported_count",
+  "imported_amount",
+  "column_break_s3",
+  "already_imported_count",
+  "optional_count",
+  "rows_section",
+  "rows",
+  "left_out_section",
+  "left_out_ledgers"
+ ],
+ "fields": [
+  {
+   "fieldname": "tally_file",
+   "fieldtype": "Attach",
+   "label": "Tally Day Book (XML)",
+   "reqd": 1,
+   "description": "In Tally, open the Day Book, choose the period, and export it with the file format XML (Data Interchange)."
+  },
+  {
+   "fieldname": "column_break_file",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Draft\nImporting\nPartly Imported\nImported\nFailed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tally_company",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tally Company",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "File Upload",
+   "fieldname": "source",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Source",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Tally sent every voucher from the From date to the To date.",
+   "fieldname": "whole_period",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Whole Period",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "tally_company_id",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Tally Company ID",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "error_message",
+   "fieldname": "error_message",
+   "fieldtype": "Small Text",
+   "label": "Error",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "summary_section",
+   "fieldtype": "Section Break",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "From",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "To",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_s1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "ready_count",
+   "fieldtype": "Int",
+   "label": "Ready",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "review_count",
+   "fieldtype": "Int",
+   "label": "To Review",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_s2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "imported_count",
+   "fieldtype": "Int",
+   "label": "Imported",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "imported_amount",
+   "fieldtype": "Currency",
+   "label": "Imported Amount",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_s3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "already_imported_count",
+   "fieldtype": "Int",
+   "label": "Unchanged Since Last Import",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "optional_count",
+   "fieldtype": "Int",
+   "label": "Optional Vouchers Left Out",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "rows_section",
+   "fieldtype": "Section Break",
+   "label": "Expenses"
+  },
+  {
+   "fieldname": "rows",
+   "fieldtype": "Table",
+   "label": "Expenses",
+   "no_copy": 1,
+   "options": "Tally Import Row"
+  },
+  {
+   "depends_on": "left_out_ledgers",
+   "fieldname": "left_out_section",
+   "fieldtype": "Section Break",
+   "label": "Ledgers Left Out"
+  },
+  {
+   "description": "Debits to these ledgers were not treated as expenses, because the ledger is not mapped and has no cost centre, or is marked as not a grant expense. If one of them is an expense, map it in Tally Settings and read the file again.",
+   "fieldname": "left_out_ledgers",
+   "fieldtype": "Long Text",
+   "label": "Ledgers Left Out",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-26 03:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Utilisation Module",
+ "name": "Tally Import",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1,
+   "email": 1
+  },
+  {
+   "role": "Fundraising Admin",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1,
+   "email": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

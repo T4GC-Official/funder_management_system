@@ -1,0 +1,221 @@
+;; FMS add-on for TallyPrime
+;; Adds "Sync with FMS" to Gateway of Tally.
+;; Fill in the three settings below, then load this file under F1 (Help) > TDLs & Add-Ons.
+;; The API key and secret belong to an FMS user that has only the role "Tally Sync".
+
+[System: Formula]
+
+    FMSAddress : "https://fms.example.org"
+    FMSKey     : "paste-the-API-key"
+    FMSSecret  : "paste-the-API-secret"
+
+;; ---------------------------------------------------------------- nothing to change below
+
+    FMSMethod  : @@FMSAddress + "/api/method/funder_management_system.tally."
+    FMSNoAnswer    : "FMS did not answer. Check the address, the API key and the internet connection."
+    FMSQuestion    : "Send all vouchers from " + ($$String:##SVFromDate) + " to " + ($$String:##SVToDate) + " to FMS?"
+    FMSMastersDone : ($$String:##FMSAdded) + " added to Tally, " + ($$String:@@FMSKnown) + " already there."
+    FMSKnown       : ##FMSFound - ##FMSAdded
+    FMSLogin   : "Authorization: token " + @@FMSKey + ":" + @@FMSSecret
+
+[#Menu: Gateway of Tally]
+
+    Add : Key Item : Before : @@locQuit : Sync with FMS : F : Menu : FMS Menu
+
+[Menu: FMS Menu]
+
+    Title    : "Sync with FMS"
+    Key Item : "Send Vouchers to FMS"  : S : Call : FMS Send Vouchers
+    Key Item : "Get Donors and Grants" : G : Call : FMS Get Masters
+    Indent
+    Item     : "Quit" : Quit
+
+;; ---------------------------------------------------------------- send vouchers
+
+[Function: FMS Send Vouchers]
+
+    Variable : FMS Message : String : ""
+
+    10 : QUERYBOX : @@FMSQuestion : Yes : No
+    20 : IF : NOT $$LastResult
+    30 :     RETURN
+    40 : ENDIF
+    50 : WALK COLLECTION : FMS Send Reply
+    60 :     SET : FMS Message : $MESSAGE
+    70 : END WALK
+    80 : IF : $$IsEmpty:##FMSMessage
+    90 :     SET : FMS Message : @@FMSNoAnswer
+    95 : ENDIF
+    99 : MSGBOX : "FMS" : ##FMSMessage
+
+[Collection: FMS Send Reply]
+
+    Remote URL      : @@FMSSendURL
+    Remote Request  : FMS Vouchers : UTF8
+    XML Object Path : RESULT : 1 : FMSREPLY
+
+[System: Formula]
+
+    ;; Dates as numbers, like 20260401, so that they do not depend on the date format of the computer.
+    FMSVoucherDate : ($$YearOfDate:$Date * 10000) + ($$MonthOfDate:$Date * 100) + $$DayOfDate:$Date
+    FMSFromDate    : ($$YearOfDate:##SVFromDate * 10000) + ($$MonthOfDate:##SVFromDate * 100) + $$DayOfDate:##SVFromDate
+    FMSToDate      : ($$YearOfDate:##SVToDate * 10000) + ($$MonthOfDate:##SVToDate * 100) + $$DayOfDate:##SVToDate
+
+    FMSSendURL  : @@FMSMethod + "sync.receive_vouchers?reply=xml&source=addon&from_date=" + ($$String:@@FMSFromDate) + "&to_date=" + ($$String:@@FMSToDate) + "&company_id=" + ($GUID:Company:##SVCurrentCompany)
+
+[Report: FMS Vouchers]
+
+    Form          : FMS Vouchers
+    Export Header : @@FMSLogin
+
+[Form: FMS Vouchers]
+
+    Part    : FMS Vouchers
+    XML Tag : "ENVELOPE"
+
+[Part: FMS Company]
+    Line : FMS Company
+[Line: FMS Company]
+    Field   : FMS Company
+    XML Tag : "COMPANYINFO"
+[Field: FMS Company]
+    Set as  : ##SVCurrentCompany
+    XML Tag : "SVCURRENTCOMPANY"
+
+[Part: FMS Vouchers]
+    Line   : FMS Voucher
+    Repeat : FMS Voucher : FMS Vouchers
+    Scroll : Vertical
+
+[Collection: FMS Vouchers]
+    Type  : Voucher
+    Fetch : Date, GUID, VoucherTypeName, VoucherNumber, PartyLedgerName, Narration, IsCancelled, IsOptional
+    Fetch : AllLedgerEntries.*, AllLedgerEntries.CategoryAllocations.*, AllLedgerEntries.CategoryAllocations.CostCentreAllocations.*
+
+[Line: FMS Voucher]
+    Fields  : FMS Company, FMS Date, FMS GUID, FMS Type, FMS Number, FMS Party, FMS Narration, FMS Cancelled, FMS Optional
+    XML Tag : "VOUCHER"
+    Explode : FMS Entries
+
+[Field: FMS Date]
+    Set as  : $$String:@@FMSVoucherDate
+    XML Tag : "DATE"
+[Field: FMS GUID]
+    Set as  : $GUID
+    XML Tag : "GUID"
+[Field: FMS Type]
+    Set as  : $VoucherTypeName
+    XML Tag : "VOUCHERTYPENAME"
+[Field: FMS Number]
+    Set as  : $VoucherNumber
+    XML Tag : "VOUCHERNUMBER"
+[Field: FMS Party]
+    Set as  : $PartyLedgerName
+    XML Tag : "PARTYLEDGERNAME"
+[Field: FMS Narration]
+    Set as  : $Narration
+    XML Tag : "NARRATION"
+[Field: FMS Cancelled]
+    Set as  : if $IsCancelled then "Yes" else "No"
+    XML Tag : "ISCANCELLED"
+[Field: FMS Optional]
+    Set as  : if $IsOptional then "Yes" else "No"
+    XML Tag : "ISOPTIONAL"
+
+[Part: FMS Entries]
+    Line   : FMS Entry
+    Repeat : FMS Entry : AllLedgerEntries
+    Scroll : Vertical
+[Line: FMS Entry]
+    Fields  : FMS Ledger, FMS Amount
+    XML Tag : "ALLLEDGERENTRIES.LIST"
+    Explode : FMS Categories
+[Field: FMS Ledger]
+    Set as  : $LedgerName
+    XML Tag : "LEDGERNAME"
+[Field: FMS Amount]
+    Type    : Amount
+    Set as  : $Amount
+    XML Tag : "AMOUNT"
+
+[Part: FMS Categories]
+    Line   : FMS Category
+    Repeat : FMS Category : CategoryAllocations
+    Scroll : Vertical
+[Line: FMS Category]
+    Field   : FMS Category
+    XML Tag : "CATEGORYALLOCATIONS.LIST"
+    Explode : FMS Centres
+[Field: FMS Category]
+    Set as  : $Category
+    XML Tag : "CATEGORY"
+
+[Part: FMS Centres]
+    Line   : FMS Centre
+    Repeat : FMS Centre : CostCentreAllocations
+    Scroll : Vertical
+[Line: FMS Centre]
+    Fields  : FMS Centre, FMS Amount
+    XML Tag : "COSTCENTREALLOCATIONS.LIST"
+[Field: FMS Centre]
+    Set as  : $Name
+    XML Tag : "NAME"
+
+;; ---------------------------------------------------------------- get donors and grants
+
+[Function: FMS Get Masters]
+
+    Variable : FMS Found : Number : 0
+    Variable : FMS Added : Number : 0
+
+    10 : WALK COLLECTION : FMS Masters
+    20 :     INCREMENT : FMS Found
+    30 :     CALL : FMS Add Master : $KIND : $NAME : $UNDER
+    40 :     IF : $$LastResult
+    50 :         INCREMENT : FMS Added
+    60 :     ENDIF
+    70 : END WALK
+    80 : IF : ##FMSFound = 0
+    85 :     MSGBOX : "FMS" : @@FMSNoAnswer
+    90 : ELSE
+    95 :     MSGBOX : "FMS" : @@FMSMastersDone
+    99 : ENDIF
+
+[Collection: FMS Masters]
+
+    Remote URL      : @@FMSMethod + "masters.list_masters?reply=xml"
+    Remote Request  : FMS Empty : UTF8
+    XML Object Path : MASTER : 1 : FMSMASTERS
+
+[Report: FMS Empty]
+    Form          : FMS Empty
+    Export Header : @@FMSLogin
+[Form: FMS Empty]
+    Part : FMS Company
+
+;; Creates one ledger or cost centre, and never changes one that exists.
+[Function: FMS Add Master]
+
+    Parameter : FMS Kind  : String
+    Parameter : FMS Name  : String
+    Parameter : FMS Under : String
+    Returns   : Logical
+
+    10 : IF : ##FMSKind = "DONOR"
+    20 :     IF : NOT $$IsEmpty:$Name:Ledger:##FMSName
+    30 :         RETURN : No
+    40 :     ENDIF
+    50 :     NEW OBJECT : Ledger
+    60 :     SET VALUE  : Name : ##FMSName
+    70 :     SET VALUE  : Parent : ##FMSUnder
+    80 :     SET VALUE  : IsCostCentresOn : Yes
+    90 : ELSE
+   100 :     IF : NOT $$IsEmpty:$Name:CostCentre:##FMSName
+   110 :         RETURN : No
+   120 :     ENDIF
+   130 :     NEW OBJECT : Cost Centre
+   140 :     SET VALUE  : Name : ##FMSName
+   150 :     SET VALUE  : Category : ##FMSUnder
+   160 : ENDIF
+   170 : CREATE TARGET
+   180 : RETURN : Yes

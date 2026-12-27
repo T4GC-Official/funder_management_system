@@ -1,0 +1,42 @@
+{
+ "actions": [],
+ "creation": "2026-12-26 02:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "tally_cost_centre",
+  "grant_agreement"
+ ],
+ "fields": [
+  {
+   "columns": 5,
+   "fieldname": "tally_cost_centre",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tally Cost Centre",
+   "reqd": 1
+  },
+  {
+   "columns": 5,
+   "fieldname": "grant_agreement",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Grant Agreement",
+   "options": "Grant Agreement",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-26 02:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Utilisation Module",
+ "name": "Tally Cost Centre Mapping",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
