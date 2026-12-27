@@ -1,15 +1,16 @@
-import json
-
 import frappe
 from frappe import _
+from frappe.utils import flt
 
-from funder_management_system.utils import normalize_financial_years, total_conversion
+from funder_management_system.dashboard_access import CASHFLOW_DASHBOARD, dashboard_method
+from funder_management_system.utils import get_site_currency, normalize_financial_years, total_conversion
 
 dashboard_logger = frappe.logger("dashboard", allow_site=True, file_count=10)
 
 
 @frappe.whitelist()
-def get_budget_cards(financial_years=None):
+@dashboard_method(CASHFLOW_DASHBOARD)
+def get_budget_cards(financial_years: str | list | None = None):
 	dashboard_logger.info("Fetching budget cards for financial years: %s", financial_years)
 
 	cards = [
@@ -26,31 +27,34 @@ def get_budget_cards(financial_years=None):
 
 
 @frappe.whitelist()
-def get_total_budget(financial_years=None):
+@dashboard_method(CASHFLOW_DASHBOARD)
+def get_total_budget(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return {"value": "0.00", "label": _("Total Budget"), "fieldtype": "Currency"}
 
-	placeholders = ",".join(["%s"] * len(years))
 	results = frappe.db.sql(
-		f"""
-        SELECT
-            bp.currency,
-            SUM(bp.yearly_budget) AS total_budget
-        FROM `tabBudget Plan` bp
-        WHERE bp.docstatus = 1 AND bp.financial_year IN ({placeholders})
-        GROUP BY bp.currency
-    """,
-		tuple(years),
+		"""
+		SELECT
+			bp.currency,
+			SUM(bp.yearly_budget) AS total_budget
+		FROM `tabBudget Plan` bp
+		WHERE bp.docstatus = 1 AND bp.financial_year IN %(years)s
+		GROUP BY bp.currency
+		""",
+		{"years": tuple(years)},
 		as_dict=True,
 	)
 
 	if not results:
 		return {"value": "0.00", "label": _("Total Budget"), "fieldtype": "Currency"}
 
-	# For simplicity, assuming only one currency exists in the result
-	total_budget = results[0]["total_budget"] or 0
-	currency = results[0]["currency"] or "INR"
+	# Budget Plans are kept in the site's currency, so there is one row here. Plans saved in
+	# another currency before that rule existed are still counted, as they are in the charts
+	# below the card; the total is then shown in the site's currency.
+	total_budget = sum(row.total_budget or 0 for row in results)
+	currency = results[0].currency if len(results) == 1 else None
+	currency = currency or get_site_currency() or "INR"
 	symbol = frappe.db.get_value("Currency", currency, "symbol") or ""
 
 	converted = total_conversion(total_budget)
@@ -59,24 +63,26 @@ def get_total_budget(financial_years=None):
 
 
 @frappe.whitelist()
-def get_budget_category_wise(financial_years=None):
+@dashboard_method(CASHFLOW_DASHBOARD)
+def get_budget_category_wise(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return default_chart_response(_("Yearly Budget Plan Distributed Category Wise"))
 
-	placeholders = ",".join(["%s"] * len(years))
+	# Budget Breakdown rows also belong to Budget Plan Templates and Expenses, and a
+	# template can be given the same name as a plan. Only the plan's own rows are counted.
 	results = frappe.db.sql(
-		f"""
-        SELECT
-            bd.budget_category,
-            SUM(bd.sub_total) AS total_sub_total
-        FROM `tabBudget Breakdown` bd
-        JOIN `tabBudget Plan` bp ON bd.parent = bp.name
-        WHERE bp.docstatus = 1 AND bp.financial_year IN ({placeholders})
-        GROUP BY bd.budget_category
-        ORDER BY total_sub_total DESC
-    """,
-		tuple(years),
+		"""
+		SELECT
+			bd.budget_category,
+			SUM(bd.sub_total) AS total_sub_total
+		FROM `tabBudget Breakdown` bd
+		JOIN `tabBudget Plan` bp ON bd.parent = bp.name AND bd.parenttype = 'Budget Plan'
+		WHERE bp.docstatus = 1 AND bp.financial_year IN %(years)s
+		GROUP BY bd.budget_category
+		ORDER BY total_sub_total DESC
+		""",
+		{"years": tuple(years)},
 		as_dict=True,
 	)
 
@@ -90,24 +96,24 @@ def get_budget_category_wise(financial_years=None):
 
 
 @frappe.whitelist()
-def get_budget_sub_category_wise(financial_years=None):
+@dashboard_method(CASHFLOW_DASHBOARD)
+def get_budget_sub_category_wise(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return default_chart_response(_("Yearly Budget Plan Distributed Sub Category Wise"))
 
-	placeholders = ",".join(["%s"] * len(years))
 	results = frappe.db.sql(
-		f"""
-        SELECT
-            bd.budget_sub_category,
-            SUM(bd.sub_total) AS total_sub_total
-        FROM `tabBudget Breakdown` bd
-        JOIN `tabBudget Plan` bp ON bd.parent = bp.name
-        WHERE bp.docstatus = 1 AND bp.financial_year IN ({placeholders})
-        GROUP BY bd.budget_sub_category
-        ORDER BY total_sub_total DESC
-    """,
-		tuple(years),
+		"""
+		SELECT
+			bd.budget_sub_category,
+			SUM(bd.sub_total) AS total_sub_total
+		FROM `tabBudget Breakdown` bd
+		JOIN `tabBudget Plan` bp ON bd.parent = bp.name AND bd.parenttype = 'Budget Plan'
+		WHERE bp.docstatus = 1 AND bp.financial_year IN %(years)s
+		GROUP BY bd.budget_sub_category
+		ORDER BY total_sub_total DESC
+		""",
+		{"years": tuple(years)},
 		as_dict=True,
 	)
 
@@ -121,6 +127,7 @@ def get_budget_sub_category_wise(financial_years=None):
 
 
 @frappe.whitelist()
+@dashboard_method(CASHFLOW_DASHBOARD)
 def get_budget_level_utilisation(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
@@ -163,55 +170,57 @@ def get_budget_level_utilisation(financial_years: str | list | None = None):
 
 
 @frappe.whitelist()
+@dashboard_method(CASHFLOW_DASHBOARD)
 def get_budget_category_wise_utilisation(financial_years: str | list | None = None):
 	years = normalize_financial_years(financial_years)
 	if not years:
 		return default_chart_response(_("Budget Category Wise Utilisation"))
 
 	# Utilisation and allocation are each totalled per category across every submitted
-	# plan of the selected years, then matched, so both sides cover the same plans.
-	result = frappe.db.sql(
+	# plan of the selected years, so both sides cover the same plans.
+	utilised_rows = frappe.db.sql(
 		"""
-    SELECT
-        utilised.category,
-        utilised.total_utilized_amount,
-        allocated.total_allocated_amount
-    FROM (
-        SELECT ei.category, SUM(ei.utilised_amount) AS total_utilized_amount
-        FROM `tabExpense Item` ei
-        JOIN `tabBudget Plan` bp ON ei.budget_plan = bp.name
-        WHERE bp.docstatus = 1
-        AND ei.docstatus = 1
-        AND bp.financial_year IN %(years)s
-        GROUP BY ei.category
-    ) utilised
-    LEFT JOIN (
-        SELECT bb.budget_category AS category, SUM(bb.sub_total) AS total_allocated_amount
-        FROM `tabBudget Breakdown` bb
-        JOIN `tabBudget Plan` bp ON bb.parent = bp.name AND bb.parenttype = 'Budget Plan'
-        WHERE bp.docstatus = 1
-        AND bp.financial_year IN %(years)s
-        GROUP BY bb.budget_category
-    ) allocated ON allocated.category = utilised.category
-    ORDER BY utilised.total_utilized_amount DESC
-    """,
+		SELECT ei.category, SUM(ei.utilised_amount) AS amount
+		FROM `tabExpense Item` ei
+		JOIN `tabBudget Plan` bp ON ei.budget_plan = bp.name
+		WHERE bp.docstatus = 1
+		AND ei.docstatus = 1
+		AND bp.financial_year IN %(years)s
+		GROUP BY ei.category
+		""",
+		{"years": tuple(years)},
+		as_dict=True,
+	)
+	allocated_rows = frappe.db.sql(
+		"""
+		SELECT bb.budget_category AS category, SUM(bb.sub_total) AS amount
+		FROM `tabBudget Breakdown` bb
+		JOIN `tabBudget Plan` bp ON bb.parent = bp.name AND bb.parenttype = 'Budget Plan'
+		WHERE bp.docstatus = 1
+		AND bp.financial_year IN %(years)s
+		GROUP BY bb.budget_category
+		""",
 		{"years": tuple(years)},
 		as_dict=True,
 	)
 
-	labels = [row["category"] for row in result]
-	allocated = [
-		row["total_allocated_amount"] if row["total_allocated_amount"] is not None else 0 for row in result
-	]
-	utilised = [
-		row["total_utilized_amount"] if row["total_utilized_amount"] is not None else 0 for row in result
-	]
+	# A category belongs on the chart when it has a budget, spending, or both: a budget
+	# with nothing spent against it is as much a finding as spending without a budget.
+	totals = {}
+	for key, rows in (("utilised", utilised_rows), ("allocated", allocated_rows)):
+		for row in rows:
+			totals.setdefault(row.category, {"allocated": 0, "utilised": 0})[key] += flt(row.amount)
+
+	labels = sorted(
+		totals,
+		key=lambda category: (-totals[category]["utilised"], -totals[category]["allocated"], category or ""),
+	)
 
 	return {
 		"labels": labels,
 		"datasets": [
-			{"name": _("Allocated Budget"), "values": allocated},
-			{"name": _("Utilised Budget"), "values": utilised},
+			{"name": _("Allocated Budget"), "values": [totals[category]["allocated"] for category in labels]},
+			{"name": _("Utilised Budget"), "values": [totals[category]["utilised"] for category in labels]},
 		],
 	}
 

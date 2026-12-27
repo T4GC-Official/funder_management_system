@@ -10,6 +10,7 @@ from frappe.utils.password import update_password  # type: ignore
 from funder_management_system.utilisation_module.doctype.expense_item.expense_item import (
 	create_utilisation_entries,
 )
+from funder_management_system.utils import get_site_currency
 
 
 def create_dummy_records():
@@ -184,7 +185,7 @@ def create_dummy_budget_plan():
 					"doctype": "Budget Plan",
 					"name": f"Budget Plan for {year.financial_year}",
 					"financial_year": year.financial_year,
-					"currency": "INR",
+					"currency": get_site_currency() or "INR",
 					"budget_breakdown": [
 						{
 							"budget_category": item["category"],
@@ -655,7 +656,6 @@ def calculate_grant_agreement_tranche_progress():
 
 
 def add_dummy_utilisation_records(n_utilisation, n_expense):
-
 	# Get only submitted Budget Plans
 	budget_plans = frappe.get_all("Budget Plan", filters={"docstatus": 1}, fields=["name", "financial_year"])
 	if not budget_plans:
