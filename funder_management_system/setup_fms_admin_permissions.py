@@ -262,7 +262,7 @@ def setup_utilisation_module_roles():
 			},
 			0,
 		),
-		("Fundraising Admin", "Grant Agreement", "select_read", 0),
+		("Fundraising Admin", "Grant Agreement", {"select": 1, "read": 1}, 0),
 		(
 			"Fundraising Admin",
 			"Budget Category",

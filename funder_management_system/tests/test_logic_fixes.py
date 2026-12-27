@@ -1124,6 +1124,29 @@ class TestUsersPermissionsAndLeads(IntegrationTestCase):
 		self.assertEqual(len(rows), 1)
 		self.assertEqual((rows[0]["read"], rows[0]["write"], rows[0]["select"]), (1, 1, 1))
 
+	def test_55_first_setup_reaches_every_fundraising_admin_rule(self):
+		from funder_management_system.setup_module_role_permissions import setup_module_specific_roles
+
+		# A new site: the Fundraising Admin has no rules yet.
+		frappe.db.delete("Custom DocPerm", {"role": "Fundraising Admin"})
+		with patch("frappe.log_error") as log_error:
+			setup_module_specific_roles()
+		self.assertEqual(log_error.call_args_list, [], "The role setup must not stop part way")
+
+		def rule(doctype, *flags):
+			rows = frappe.get_all(
+				"Custom DocPerm",
+				filters={"parent": doctype, "role": "Fundraising Admin", "permlevel": 0},
+				fields=list(flags),
+			)
+			self.assertEqual(len(rows), 1, doctype)
+			return tuple(rows[0][flag] for flag in flags)
+
+		self.assertEqual(rule("Grant Agreement", "select", "read"), (1, 1))
+		# These are listed after the Grant Agreement entry, so they depend on it being valid.
+		for doctype in ("Budget Category", "Budget Sub-Category", "Engagement Checklist Master"):
+			self.assertEqual(rule(doctype, "report", "share", "email"), (1, 1, 1), doctype)
+
 	def test_23_permission_manager_is_limited_on_the_server(self):
 		from funder_management_system.funder_management_system.page.fms_permission_manag import (
 			fms_permission_manag as manager,

@@ -232,6 +232,14 @@ frappe.fms.DashboardPage = class DashboardPage {
 			};
 		}
 
+		// A pie or donut starts its opening animation at once, and for that moment the chart
+		// library holds a copy of the drawing in place of the real one. Its first check of the
+		// box size then fails to redraw and raises an error in the browser. Drawn without
+		// the opening animation, there is no copy to collide with.
+		if (["pie", "donut"].includes(chart.type)) {
+			options.disableEntryAnimation = 1;
+		}
+
 		this.charts.push(new frappe.Chart(box.get(0), options));
 	}
 };
