@@ -59,6 +59,15 @@ def get_financial_year_for_date(value):
 	return f"{start_year}-{str(start_year + 1)[-2:]}"
 
 
+def get_quarter_for_date(value):
+	"""Quarter of the April-March financial year a date falls in: April to June is "Q1"."""
+	if not value:
+		return None
+
+	month = getdate(value).month
+	return f"Q{(month - 4) % 12 // 3 + 1}"
+
+
 def ensure_financial_year(financial_year):
 	"""Make sure a Financial Year record exists, with its start and end dates, and return its name."""
 	start_date, end_date = get_financial_year_dates(financial_year)

@@ -4,13 +4,13 @@ import string
 from datetime import datetime, timedelta
 
 import frappe  # type: ignore
-from frappe.utils import nowdate  # type: ignore
+from frappe.utils import add_days, nowdate  # type: ignore
 from frappe.utils.password import update_password  # type: ignore
 
 from funder_management_system.utilisation_module.doctype.expense_item.expense_item import (
 	create_utilisation_entries,
 )
-from funder_management_system.utils import get_site_currency
+from funder_management_system.utils import get_financial_year_dates, get_site_currency
 
 
 def create_dummy_records():
@@ -655,6 +655,14 @@ def calculate_grant_agreement_tranche_progress():
 		total_tranche_progress = 0
 
 
+def random_date_in_financial_year(financial_year):
+	"""A random day of a financial year, or today for a year whose name gives no dates."""
+	start_date, end_date = get_financial_year_dates(financial_year)
+	if not start_date:
+		return nowdate()
+	return add_days(start_date, random.randint(0, (end_date - start_date).days))
+
+
 def add_dummy_utilisation_records(n_utilisation, n_expense):
 	# Get only submitted Budget Plans
 	budget_plans = frappe.get_all("Budget Plan", filters={"docstatus": 1}, fields=["name", "financial_year"])
@@ -668,7 +676,6 @@ def add_dummy_utilisation_records(n_utilisation, n_expense):
 		print("No Grant Agreements found.")
 		return
 
-	quarters = ["Q1", "Q2", "Q3", "Q4"]
 	status = "New"
 
 	for _ in range(n_utilisation):
@@ -705,10 +712,11 @@ def add_dummy_utilisation_records(n_utilisation, n_expense):
 					"sub_category": breakdown_row.budget_sub_category,
 					"utilised_amount": round(random.uniform(1000, 10000), 2),
 					"grant_agreement": grant["name"],
-					"quarters": random.choice(quarters),
 					"grant_agreement_tranche": tranche_row.tranche_name,
 					"expense_title": "Auto-generated expense",
-					"expense_date": nowdate(),
+					# The year and quarter of an expense come from its date, which has to be
+					# inside the year of its Budget Plan.
+					"expense_date": random_date_in_financial_year(plan["financial_year"]),
 					"utilisation_status": status,
 				},
 			)

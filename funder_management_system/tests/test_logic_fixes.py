@@ -19,6 +19,7 @@ from funder_management_system.utilisation_module.doctype.expense_item.expense_it
 	create_utilisation_entries,
 	submit_record,
 )
+from funder_management_system.utils import get_financial_year_dates
 
 EXTRA_TEST_RECORD_DEPENDENCIES = []
 IGNORE_TEST_RECORD_DEPENDENCIES = []
@@ -146,6 +147,11 @@ def make_budget_plan(financial_year, rows, submit=True):
 	return doc
 
 
+def first_day_of(financial_year):
+	"""An expense is dated inside the year of its Budget Plan; the first day is in Q1."""
+	return get_financial_year_dates(financial_year)[0]
+
+
 def make_utilisation(grant, plan, category, sub_category, expenses, tranche="Tranche-1", create=True):
 	"""expenses: list of (title, amount). Returns the Utilisation Record name."""
 	ur = frappe.new_doc("Utilisation Record")
@@ -164,7 +170,7 @@ def make_utilisation(grant, plan, category, sub_category, expenses, tranche="Tra
 				"quarters": "Q1",
 				"grant_agreement_tranche": tranche,
 				"expense_title": title,
-				"expense_date": today(),
+				"expense_date": first_day_of(plan.financial_year),
 				"utilisation_status": "New",
 			},
 		)
@@ -535,7 +541,7 @@ def utilisation_doc(fx, rows, tranche="Tranche-1"):
 			"quarters": "Q1",
 			"grant_agreement_tranche": tranche,
 			"expense_title": "Expense",
-			"expense_date": today(),
+			"expense_date": first_day_of(fx.plan.financial_year),
 			"utilisation_status": "New",
 		}
 		row.update(overrides)
