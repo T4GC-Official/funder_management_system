@@ -4,11 +4,12 @@
 import frappe  # type: ignore
 from frappe import _  # type: ignore
 from frappe.model.document import Document  # type: ignore
-from frappe.utils import cstr, escape_html, flt  # type: ignore
+from frappe.utils import cstr, escape_html, flt, formatdate, getdate  # type: ignore
 
 from funder_management_system.engagement_module.doctype.grant_agreement.grant_agreement import (
 	update_total_grant_amount_utilised,
 )
+from funder_management_system.utils import get_financial_year_for_date, get_quarter_for_date
 
 frappe.utils.logger.set_log_level("DEBUG")  # Ensure debug logs are captured
 logger = frappe.logger("expense_item", allow_site=True, file_count=5)
@@ -28,6 +29,47 @@ class ExpenseItem(Document):
 		errors = get_expense_detail_errors(self)
 		if errors:
 			frappe.throw(", ".join(errors), title=_("Incomplete Expense"))
+		self.follow_amended_date()
+
+	def follow_amended_date(self):
+		"""An amended expense with a new date moves to the quarter of that date.
+
+		The date is the only one of the three that can be edited on an Expense Item. The year
+		cannot follow it, because the expense is booked against a Budget Plan of one year, so
+		a date in another year is refused. An amendment that keeps its date keeps the year
+		and quarter it was booked with, whatever they are.
+		"""
+		if not self.amended_from:
+			return
+
+		original = frappe.db.get_value(
+			"Expense Item", self.amended_from, ["expense_date", "financial_year", "quarters"], as_dict=True
+		)
+		if not original:
+			return
+
+		if getdate(original.expense_date) == getdate(self.expense_date):
+			self.financial_year = original.financial_year
+			self.quarters = original.quarters
+			return
+
+		booked_year = None
+		if self.budget_plan:
+			booked_year = frappe.db.get_value("Budget Plan", self.budget_plan, "financial_year")
+		booked_year = booked_year or original.financial_year
+		year = get_financial_year_for_date(self.expense_date)
+		if booked_year and year != booked_year:
+			frappe.throw(
+				_(
+					"The expense date {0} is in {1}, but this expense is booked against {2}. Choose a date in {2}, or cancel this expense and record it again for {1}."
+				).format(
+					formatdate(self.expense_date), frappe.bold(year), frappe.bold(escape_html(booked_year))
+				),
+				title=_("Date In Another Financial Year"),
+			)
+
+		self.financial_year = booked_year or self.financial_year
+		self.quarters = get_quarter_for_date(self.expense_date)
 
 	def on_submit(self):
 		"""Count the expense against its tranche and reflect it in the Utilisation Record.
@@ -37,6 +79,10 @@ class ExpenseItem(Document):
 		"""
 		logger_submit.info(f"{frappe.session.user} submitted expense item: {self.name}")
 		recalculate_tranche_expenditure(self.grant_agreement, self.grant_agreement_tranche)
+		sync_utilisation_row(self, "Amended" if self.amended_from else "Submitted")
+
+	def on_update_after_submit(self):
+		"""A receipt or a note added to a submitted expense is shown on its record too."""
 		sync_utilisation_row(self, "Amended" if self.amended_from else "Submitted")
 
 	def on_cancel(self):
@@ -129,6 +175,8 @@ def create_utilisation_entries(document_name: str):
 			expense_item_doc.quarters = row.quarters
 			expense_item_doc.budget_plan = row.budget_plan
 			expense_item_doc.financial_year = row.financial_year
+			expense_item_doc.receipt = row.receipt
+			expense_item_doc.notes = row.notes
 			expense_item_doc.urn = ur_doc.name
 			expense_item_doc.insert(ignore_permissions=True)
 			# Link the row first so that on_submit finds it and marks it as submitted.
@@ -269,13 +317,23 @@ def get_utilisation_record(urn):
 
 
 def flag_utilisation_record_as_updated(urn):
-	"""Tell open Utilisation Record forms that their expense rows changed."""
-	utilisation_record = get_utilisation_record(urn)
-	if not utilisation_record:
+	"""Tell open Utilisation Record forms that their expense rows changed, and refresh the total.
+
+	Only these two fields are written. Saving the whole record here checked and rewrote
+	every one of its rows, up to three more times for each expense that was created.
+	"""
+	if not urn or not frappe.db.exists("Utilisation Record", urn):
+		logger.warning(f"Utilisation Record not found: {urn}")
 		return
-	utilisation_record.child_table_value_updated = 1
-	utilisation_record.grand_total = get_submitted_total_for_utilisation_record(utilisation_record.name)
-	utilisation_record.save(ignore_permissions=True)
+
+	frappe.db.set_value(
+		"Utilisation Record",
+		urn,
+		{
+			"child_table_value_updated": 1,
+			"grand_total": get_submitted_total_for_utilisation_record(urn),
+		},
+	)
 
 
 def sync_utilisation_row(expense_item, status):
@@ -296,6 +354,13 @@ def sync_utilisation_row(expense_item, status):
 			row.expenditure_record_name = expense_item.name
 			row.utilised_amount = expense_item.utilised_amount
 			row.utilisation_status = status
+			# An amendment may change these on the Expense Item; the row shows what is booked.
+			row.expense_title = expense_item.expense_title
+			row.expense_date = expense_item.expense_date
+			row.financial_year = expense_item.financial_year
+			row.quarters = expense_item.quarters
+			row.receipt = expense_item.receipt
+			row.notes = expense_item.notes
 			logger.info(f"Utilisation Child Table record updated: {row.name} -> {status}")
 			break
 

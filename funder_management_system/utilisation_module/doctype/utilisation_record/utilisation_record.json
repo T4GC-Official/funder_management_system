@@ -9,16 +9,6 @@
  "field_order": [
   "section_break_eiti",
   "urn",
-  "budget_info_section",
-  "financial_year",
-  "budget_info_column",
-  "budget",
-  "column_break_imsc",
-  "budget_category",
-  "column_break_cxll",
-  "budget_sub_category",
-  "column_break_eaex",
-  "quarters",
   "section_break_zfhi",
   "donor",
   "column_break_nzwq",
@@ -26,28 +16,39 @@
   "column_break_vqil",
   "grant_tranche_name",
   "column_break_mmtl",
+  "section_break_pacm",
+  "expense_date",
+  "column_break_wytb",
+  "financial_year",
+  "column_break_txcb",
+  "quarters",
+  "column_break_yrjw",
+  "budget",
+  "budget_info_section",
+  "budget_category",
+  "column_break_imsc",
+  "budget_sub_category",
+  "column_break_cxll",
+  "expense_title",
+  "column_break_eaex",
+  "expenditure",
   "section_break_plea",
+  "receipt",
   "column_break_khcu",
+  "notes",
   "column_break_oejh",
   "child_table_value_updated",
-  "column_break_xkpl",
-  "section_break_pacm",
-  "column_break_hmtc",
-  "expense_title",
-  "column_break_wytb",
-  "expense_date",
-  "column_break_txcb",
-  "expenditure",
-  "column_break_yrjw",
   "column_break_cffu",
   "create_expense_record",
+  "balance_section",
+  "grant_table_view_section",
+  "budget_info_column",
+  "budget_table_view_section",
   "section_break_ppmd",
   "utilisation_child_table",
   "grand_total",
   "section_break_yriv",
-  "info_budget_col",
-  "grant_table_view_section",
-  "budget_table_view_section"
+  "expense_status_help"
  ],
  "fields": [
   {
@@ -83,42 +84,33 @@
    "fieldtype": "Section Break"
   },
   {
+   "description": "Filled in from the expense date.",
    "fieldname": "financial_year",
    "fieldtype": "Select",
    "label": "Financial Year",
-   "options": "Financial Year",
-   "print_hide": 1
+   "print_hide": 1,
+   "read_only": 1
   },
   {
    "fieldname": "section_break_pacm",
    "fieldtype": "Section Break",
-   "label": "Expense Details"
+   "label": "Expense"
   },
   {
    "fieldname": "section_break_plea",
    "fieldtype": "Section Break"
   },
   {
-   "fieldname": "column_break_hmtc",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "budget_info_section",
-   "fieldtype": "Section Break",
-   "label": "Budget Details"
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "budget_info_column",
    "fieldtype": "Column Break"
   },
   {
-   "description": "\n<b>Expense States and\u00a0 Meaning</b> \n<br>\n1. New - Any newly added expense but still not submitted will be in new state.<br>\n2. Submit - The final state for expense records is called submitted. You can restrict which roles can submit an expense.\u00a0<br>\n3. Cancelled - Any submitted expense which now stands cancelled. <br>\n<b>Note </b>- As a best practice, expense records should not be changed once submitted.\u00a0 Incase you want to make a change to a submitted expense record, you can first cancel them and then create a new record.",
    "fieldname": "section_break_yriv",
    "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "info_budget_col",
-   "fieldtype": "Column Break"
   },
   {
    "depends_on": "eval:doc.budget",
@@ -130,10 +122,6 @@
    "fieldname": "column_break_oejh",
    "fieldtype": "Column Break",
    "hidden": 1
-  },
-  {
-   "fieldname": "column_break_xkpl",
-   "fieldtype": "Column Break"
   },
   {
    "depends_on": "eval:doc.grant_agreement",
@@ -160,9 +148,10 @@
   {
    "fieldname": "quarters",
    "fieldtype": "Select",
-   "label": "Quarters",
+   "label": "Quarter",
    "options": "\nQ1\nQ2\nQ3\nQ4",
-   "print_hide": 1
+   "print_hide": 1,
+   "read_only": 1
   },
   {
    "fieldname": "column_break_cffu",
@@ -182,6 +171,7 @@
    "print_hide": 1
   },
   {
+   "description": "Only lines of this budget plan.",
    "fieldname": "budget_sub_category",
    "fieldtype": "Select",
    "label": "Budget Sub Category",
@@ -223,7 +213,7 @@
   {
    "fieldname": "section_break_zfhi",
    "fieldtype": "Section Break",
-   "label": "Donor Details"
+   "label": "Funding Source"
   },
   {
    "fieldname": "column_break_nzwq",
@@ -264,12 +254,32 @@
    "in_list_view": 1,
    "label": "Grand Total",
    "read_only": 1
+  },
+  {
+   "fieldname": "receipt",
+   "fieldtype": "Attach",
+   "label": "Receipt or Bill"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "balance_section",
+   "fieldtype": "Section Break",
+   "label": "Balances"
+  },
+  {
+   "fieldname": "expense_status_help",
+   "fieldtype": "HTML",
+   "options": "\n<b>Expense States and\u00a0 Meaning</b> \n<br>\n1. New - Any newly added expense but still not submitted will be in new state.<br>\n2. Submit - The final state for expense records is called submitted. You can restrict which roles can submit an expense.\u00a0<br>\n3. Cancelled - Any submitted expense which now stands cancelled. <br>\n<b>Note </b>- As a best practice, expense records should not be changed once submitted.\u00a0 Incase you want to make a change to a submitted expense record, you can first cancel them and then create a new record."
   }
  ],
  "force_re_route_to_default_view": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-06-26 05:46:18.343835",
+ "modified": "2026-12-27 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Utilisation Module",
  "name": "Utilisation Record",

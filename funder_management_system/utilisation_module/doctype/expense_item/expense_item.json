@@ -25,7 +25,11 @@
   "column_break_noba",
   "utilised_amount",
   "column_break_qtxl",
-  "amended_from"
+  "amended_from",
+  "receipt_section",
+  "receipt",
+  "column_break_receipt",
+  "notes"
  ],
  "fields": [
   {
@@ -154,12 +158,33 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Expense Title"
+  },
+  {
+   "fieldname": "receipt_section",
+   "fieldtype": "Section Break",
+   "label": "Receipt and Notes"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "receipt",
+   "fieldtype": "Attach",
+   "label": "Receipt or Bill"
+  },
+  {
+   "fieldname": "column_break_receipt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
   }
  ],
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2025-10-16 12:25:40.393927",
+ "modified": "2026-12-27 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Utilisation Module",
  "name": "Expense Item",
