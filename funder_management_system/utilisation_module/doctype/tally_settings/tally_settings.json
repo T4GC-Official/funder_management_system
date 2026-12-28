@@ -9,6 +9,12 @@
   "cost_category",
   "column_break_company",
   "donor_ledger_group",
+  "expenses_section",
+  "send_expenses_from",
+  "clearing_ledger",
+  "column_break_expenses",
+  "expense_ledger_group",
+  "clearing_ledger_group",
   "ledger_section",
   "ledger_mapping",
   "cost_centre_section",
@@ -21,7 +27,7 @@
    "label": "Tally Company"
   },
   {
-   "description": "Optional. When filled, a file exported from any other Tally company is refused.",
+   "description": "Optional. When filled, FMS exchanges data only with this Tally company.",
    "fieldname": "tally_company",
    "fieldtype": "Data",
    "label": "Company Name in Tally"
@@ -47,7 +53,46 @@
    "reqd": 1
   },
   {
-   "description": "Which budget sub-category each Tally expense ledger belongs to.",
+   "fieldname": "expenses_section",
+   "fieldtype": "Section Break",
+   "label": "Expenses to Tally",
+   "description": "Each submitted expense goes to Tally as a Journal voucher: the expense ledger of its budget sub-category is debited with the grant as cost centre, and the clearing ledger is credited."
+  },
+  {
+   "fieldname": "send_expenses_from",
+   "fieldtype": "Date",
+   "label": "Send Expenses Dated From",
+   "description": "Expenses dated on or after this day go to Tally. While this is empty, nothing is sent. Choose a day from which your books in Tally do not yet hold these expenses."
+  },
+  {
+   "fieldname": "clearing_ledger",
+   "fieldtype": "Data",
+   "label": "Clearing Ledger",
+   "default": "FMS Expenses Payable",
+   "reqd": 1,
+   "description": "Credited by every expense voucher. When you pay, book the payment against this ledger in Tally."
+  },
+  {
+   "fieldname": "column_break_expenses",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expense_ledger_group",
+   "fieldtype": "Data",
+   "label": "Group for Expense Ledgers",
+   "default": "Indirect Expenses",
+   "reqd": 1,
+   "description": "The Tally group in which new expense ledgers are created."
+  },
+  {
+   "fieldname": "clearing_ledger_group",
+   "fieldtype": "Data",
+   "label": "Group for the Clearing Ledger",
+   "default": "Current Liabilities",
+   "reqd": 1
+  },
+  {
+   "description": "The Tally ledger of each budget sub-category. A sub-category without a row is booked to a ledger named like the sub-category. When several ledgers belong to one sub-category, the first row receives its expenses.",
    "fieldname": "ledger_section",
    "fieldtype": "Section Break",
    "label": "Ledgers"
@@ -59,7 +104,7 @@
    "options": "Tally Ledger Mapping"
   },
   {
-   "description": "Only needed when a cost centre is not named exactly like its Grant Agreement ID or grant name.",
+   "description": "Only needed when a cost centre is not named exactly like its Grant Agreement ID.",
    "fieldname": "cost_centre_section",
    "fieldtype": "Section Break",
    "label": "Cost Centres"
@@ -74,7 +119,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-26 04:00:00.000000",
+ "modified": "2026-12-28 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Utilisation Module",
  "name": "Tally Settings",

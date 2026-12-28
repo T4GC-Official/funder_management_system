@@ -272,6 +272,12 @@ def setup_utilisation_module_roles():
 		("Fundraising Admin", "Tally Settings", {"read": 1, "write": 1, "create": 1}, 0),
 		(
 			"Fundraising Admin",
+			"Tally Sent Voucher",
+			{"read": 1, "create": 1, "delete": 1, "export": 1, "report": 1},
+			0,
+		),
+		(
+			"Fundraising Admin",
 			"Budget Category",
 			{
 				"select": 1,

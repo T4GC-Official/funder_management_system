@@ -20,11 +20,12 @@ const usage = `FMS Tally Connector
 
   setup     ask for the FMS address and keys, and save them
   check     test the connection to Tally and FMS, and change nothing
-  masters   add new FMS donors and grants to Tally
-  sync      send Tally vouchers to FMS for review
-  watch     run sync again and again, every "every_minutes"
+  expenses  add FMS expenses to Tally as Journal vouchers, with the ledgers and cost centres they need
+  masters   add new FMS donors, grants and expense ledgers to Tally
+  watch     run expenses again and again, every "every_minutes"
+  sync      the other direction: send Tally vouchers to FMS for review
 
-Without a command it runs setup the first time, and sync after that.`
+Without a command it runs setup the first time, and expenses after that.`
 
 type Config struct {
 	FMSURL       string `json:"fms_url"`
@@ -37,7 +38,7 @@ type Config struct {
 }
 
 func main() {
-	command, doubleClicked := "sync", len(os.Args) < 2
+	command, doubleClicked := "expenses", len(os.Args) < 2
 	path := configPath()
 	if !doubleClicked {
 		command = strings.ToLower(os.Args[1])
@@ -74,7 +75,7 @@ func run(ctx context.Context, command, path string) error {
 			return err
 		}
 		return run(ctx, "check", path)
-	case "check", "masters", "sync", "watch":
+	case "check", "masters", "expenses", "sync", "watch":
 	default:
 		fmt.Println(usage)
 		return nil
@@ -91,7 +92,7 @@ func run(ctx context.Context, command, path string) error {
 
 	for {
 		// Tally may be closed at times. The next round simply tries again.
-		if err := once(ctx, "sync", c, tally, fms); err != nil {
+		if err := once(ctx, "expenses", c, tally, fms); err != nil {
 			log.Println("ERROR:", err)
 		}
 		select {
@@ -113,7 +114,7 @@ func once(ctx context.Context, command string, c Config, tally *Tally, fms *FMS)
 	}
 
 	switch command {
-	case "check", "masters":
+	case "check", "masters", "expenses":
 		masters, err := fms.Masters(ctx)
 		if err != nil {
 			return err
@@ -126,16 +127,20 @@ func once(ctx context.Context, command string, c Config, tally *Tally, fms *FMS)
 		if masters.Company != "" && normalise(masters.Company) != normalise(company.Name) {
 			return fmt.Errorf("FMS expects the Tally company %q, but %q is open", masters.Company, company.Name)
 		}
+		// A voucher is refused when its ledger or cost centre is missing, so these come first.
 		added, err := tally.AddMasters(ctx, company.Name, masters)
 		if err != nil {
 			return err
 		}
-		if len(added) == 0 {
-			log.Println("Tally already has every FMS donor and grant.")
+		if len(added) > 0 {
+			log.Printf("Added to Tally: %s", strings.Join(added, ", "))
+		} else if command == "masters" {
+			log.Println("Tally already has every FMS donor, grant and ledger.")
+		}
+		if command == "masters" {
 			return nil
 		}
-		log.Printf("Added to Tally: %s", strings.Join(added, ", "))
-		return nil
+		return sendExpenses(ctx, company, tally, fms)
 	}
 
 	from, to, err := period(c.FromDate, time.Now())
@@ -156,6 +161,112 @@ func once(ctx context.Context, command string, c Config, tally *Tally, fms *FMS)
 		log.Println(result.URL)
 	}
 	return nil
+}
+
+// sendExpenses creates in Tally every voucher that FMS offers and Tally does not hold, and
+// tells FMS which ones Tally now has. FMS offers a voucher again until it is told.
+func sendExpenses(ctx context.Context, company Company, tally *Tally, fms *FMS) error {
+	created, found, failed := 0, 0, 0
+	// Each round takes up to 200 vouchers. The limit only guards against an endless loop.
+	for round := 0; round < 500; round++ {
+		offer, err := fms.Expenses(ctx, company.Name)
+		if err != nil {
+			return err
+		}
+		if offer.SendFrom == "" {
+			log.Println(`FMS sends no expenses yet. Fill in "Send Expenses Dated From" in Tally Settings in FMS.`)
+			return nil
+		}
+		if len(offer.Vouchers) == 0 {
+			break
+		}
+		from, to, err := dateRange(offer.Vouchers)
+		if err != nil {
+			return err
+		}
+		// Tally is asked first: a voucher it holds must never be created a second time.
+		narrations, err := tally.Narrations(ctx, company.Name, from, to)
+		if err != nil {
+			return err
+		}
+		var done, added []string
+		for _, voucher := range offer.Vouchers {
+			if voucher.Marker == "" || voucher.XML == "" {
+				return errors.New("FMS sent an incomplete voucher. Update FMS and this connector")
+			}
+			if holds(narrations, voucher.Marker) {
+				found++
+			} else if err := tally.CreateVoucher(ctx, voucher.XML); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				failed++
+				log.Printf("Not added: %s of %s, %.2f %s: %v", strings.ToLower(voucher.Kind), voucher.Date, voucher.Amount, voucher.Marker, err)
+				continue
+			} else {
+				created++
+				added = append(added, voucher.Marker)
+			}
+			done = append(done, voucher.Key)
+		}
+		if len(done) > 0 {
+			if err := fms.MarkSent(ctx, done); err != nil {
+				return fmt.Errorf("Tally has the vouchers, but FMS could not be told. Run this again: %w", err)
+			}
+		}
+		// The check above is only worth something when this program finds its own vouchers.
+		if len(added) > 0 {
+			narrations, err := tally.Narrations(ctx, company.Name, from, to)
+			if err != nil {
+				return err
+			}
+			for _, marker := range added {
+				if !holds(narrations, marker) {
+					return fmt.Errorf("added %d voucher(s) to Tally, but cannot find %s there again. Without that, a voucher could be added twice, so nothing more is sent. Check in Tally that the voucher exists and that its narration is complete", created, marker)
+				}
+			}
+		}
+		if failed > 0 || offer.Remaining == 0 {
+			break
+		}
+	}
+	switch {
+	case created+found+failed == 0:
+		log.Println("Tally already has every FMS expense.")
+	case found > 0:
+		log.Printf("Added %d voucher(s) to %s. %d more were already there.", created, company.Name, found)
+	default:
+		log.Printf("Added %d voucher(s) to %s.", created, company.Name)
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d voucher(s) were not added. They will be tried again next time", failed)
+	}
+	return nil
+}
+
+func dateRange(vouchers []Expense) (from, to time.Time, err error) {
+	for i, voucher := range vouchers {
+		date, err := time.Parse("2006-01-02", voucher.Date)
+		if err != nil {
+			return from, to, fmt.Errorf("FMS sent a voucher with the date %q", voucher.Date)
+		}
+		if i == 0 || date.Before(from) {
+			from = date
+		}
+		if i == 0 || date.After(to) {
+			to = date
+		}
+	}
+	return from, to, nil
+}
+
+func holds(narrations []string, marker string) bool {
+	for _, narration := range narrations {
+		if strings.Contains(narration, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func chooseCompany(open []Company, wanted string) (Company, error) {
@@ -253,7 +364,7 @@ func setup(path string, input io.Reader) error {
 	c.APISecret = ask("API secret", "")
 	c.TallyURL = ask("Tally address", "http://localhost:9000")
 	c.Company = ask("Company name in Tally (empty if only one is open)", "")
-	c.FromDate = ask("Send vouchers from (YYYY-MM-DD, empty for this financial year)", "")
+	c.FromDate = ask(`Only for "sync": read Tally vouchers from (YYYY-MM-DD, empty for this financial year)`, "")
 
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {

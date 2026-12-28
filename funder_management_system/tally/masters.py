@@ -1,19 +1,23 @@
 # Copyright (c) 2026, Tech4Good Community and contributors
 # For license information, please see license.txt
 
-"""Creates the file that adds FMS donors and grants to Tally as ledgers and cost centres."""
+"""Creates the file that adds to Tally what FMS vouchers name: donors and expense heads as
+ledgers, grants as cost centres, and the clearing ledger."""
 
 import xml.etree.ElementTree as ET
 
 import frappe
 from werkzeug.wrappers import Response
 
+from funder_management_system.tally.expenses import get_expense_ledgers
+
 DEFAULT_COST_CATEGORY = "Primary Cost Category"
 
 
 @frappe.whitelist()
 def download_masters():
-	"""Send donors (ledgers) and grant agreements (cost centres) as a Tally masters file."""
+	"""Send donors and expense heads (ledgers) and grant agreements (cost centres) as a Tally
+	masters file."""
 	frappe.has_permission("Tally Settings", "read", throw=True)
 	frappe.has_permission("Grant Agreement", "read", throw=True)
 
@@ -32,9 +36,13 @@ def list_masters(reply: str = "json"):
 		return masters
 
 	root = ET.Element("FMSMASTERS")
+	# DONOR and LEDGER are ledgers with cost centres, CLEARING is a ledger without, GRANT is a
+	# cost centre.
 	for tag, parent, names in (
 		("DONOR", masters["donor_group"], masters["donors"]),
 		("GRANT", masters["cost_category"], masters["grants"]),
+		("LEDGER", masters["expense_group"], masters["ledgers"]),
+		("CLEARING", masters["clearing_group"], [masters["clearing_ledger"]]),
 	):
 		for name in names:
 			item = ET.SubElement(root, "MASTER")
@@ -52,6 +60,10 @@ def get_masters():
 		"cost_category": settings.cost_category or DEFAULT_COST_CATEGORY,
 		"donors": frappe.get_all("Donor", pluck="name", order_by="name"),
 		"grants": frappe.get_all("Grant Agreement", pluck="name", order_by="name"),
+		"expense_group": settings.expense_ledger_group or "Indirect Expenses",
+		"ledgers": get_expense_ledgers(settings),
+		"clearing_group": settings.clearing_ledger_group or "Current Liabilities",
+		"clearing_ledger": settings.clearing_ledger or "FMS Expenses Payable",
 	}
 
 
@@ -82,6 +94,21 @@ def build_masters_xml():
 		)
 	for grant in masters["grants"]:
 		_add_master(data, "COSTCENTRE", grant, CATEGORY=category)
+	for ledger in masters["ledgers"]:
+		_add_master(
+			data,
+			"LEDGER",
+			ledger,
+			PARENT=masters["expense_group"],
+			ISCOSTCENTRESON="Yes",
+		)
+	_add_master(
+		data,
+		"LEDGER",
+		masters["clearing_ledger"],
+		PARENT=masters["clearing_group"],
+		ISCOSTCENTRESON="No",
+	)
 
 	# Tally stores Hindi names and the rupee sign correctly only from UTF-16.
 	return ET.tostring(envelope, encoding="utf-16", xml_declaration=True)

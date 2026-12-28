@@ -57,6 +57,8 @@ PERMISSION_SETS = {
 	},
 	"draft_access": {"read": 1, "write": 1, "create": 1},
 	"settings_access": {"read": 1, "write": 1, "create": 1},
+	# Records that only FMS itself writes. "create" lets a role use the feature that writes them.
+	"feed_access": {"read": 1, "create": 1},
 	"perm_level_1": {"read": 1, "write": 1},
 	"read_only": {"read": 1},
 	"todo_access": {
@@ -224,8 +226,12 @@ def setup_utilisation_module_roles():
 		("Utilisation Module Full Access", "Tally Import", "manage_access", 0),
 		("Utilisation Module Full Access", "Tally Settings", "settings_access", 0),
 		("Utilisation Module View Access", "Tally Import", "view_access", 0),
-		# For the user account of the Tally connector: it can add drafts, but not import them.
+		# For the user account of the Tally connector: it fetches expenses for Tally and marks
+		# them as sent, and can add import drafts, but not import them.
 		("Tally Sync", "Tally Import", "draft_access", 0),
+		("Utilisation Module Full Access", "Tally Sent Voucher", "feed_access", 0),
+		("Utilisation Module View Access", "Tally Sent Voucher", "read_only", 0),
+		("Tally Sync", "Tally Sent Voucher", "feed_access", 0),
 		("Tally Sync", "Tally Settings", "read_only", 0),
 		("Tally Sync", "Grant Agreement", "read_only", 0),
 		("Utilisation Module View Access", "Expense Item", "view_access", 0),

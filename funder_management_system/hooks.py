@@ -320,4 +320,4 @@ add_to_apps_screen = [
 
 # A Tally Import only records which Expense Items it created. That must not stop
 # somebody from deleting an Expense Item or a Utilisation Record.
-ignore_links_on_delete = ["Tally Import", "Tally Import Row"]
+ignore_links_on_delete = ["Tally Import", "Tally Import Row", "Tally Sent Voucher"]

@@ -21,6 +21,27 @@ type Masters struct {
 	CostCategory string   `json:"cost_category"`
 	Donors       []string `json:"donors"`
 	Grants       []string `json:"grants"`
+	// Expense ledgers that vouchers name, and the ledger that every voucher credits.
+	ExpenseGroup   string   `json:"expense_group"`
+	Ledgers        []string `json:"ledgers"`
+	ClearingGroup  string   `json:"clearing_group"`
+	ClearingLedger string   `json:"clearing_ledger"`
+}
+
+// Expense is one voucher that FMS wants Tally to hold. XML is a complete import request.
+type Expense struct {
+	Key    string  `json:"key"`
+	Kind   string  `json:"kind"`
+	Date   string  `json:"date"`
+	Amount float64 `json:"amount"`
+	Marker string  `json:"marker"`
+	XML    string  `json:"xml"`
+}
+
+type Expenses struct {
+	SendFrom  string    `json:"send_from"`
+	Remaining int       `json:"remaining"`
+	Vouchers  []Expense `json:"vouchers"`
 }
 
 type SyncResult struct {
@@ -100,6 +121,32 @@ func serverMessage(status int, data []byte) string {
 func (f *FMS) Masters(ctx context.Context) (m Masters, err error) {
 	err = f.call(ctx, http.MethodGet, "masters.list_masters", "", nil, &m)
 	return m, err
+}
+
+// Expenses asks for the next vouchers that are not marked as sent.
+func (f *FMS) Expenses(ctx context.Context, company string) (e Expenses, err error) {
+	form := url.Values{"company": {company}}
+	err = f.call(ctx, http.MethodPost, "expenses.list_expenses", "application/x-www-form-urlencoded", strings.NewReader(form.Encode()), &e)
+	return e, err
+}
+
+// MarkSent tells FMS which vouchers Tally now holds, so that FMS stops offering them.
+func (f *FMS) MarkSent(ctx context.Context, keys []string) error {
+	list, err := json.Marshal(keys)
+	if err != nil {
+		return err
+	}
+	form := url.Values{"keys": {string(list)}}
+	var reply struct {
+		Marked int `json:"marked"`
+	}
+	if err := f.call(ctx, http.MethodPost, "expenses.mark_expenses_sent", "application/x-www-form-urlencoded", strings.NewReader(form.Encode()), &reply); err != nil {
+		return err
+	}
+	if reply.Marked != len(keys) {
+		return fmt.Errorf("FMS marked %d of %d voucher(s) as sent", reply.Marked, len(keys))
+	}
+	return nil
 }
 
 func (f *FMS) SendVouchers(ctx context.Context, c Company, from, to time.Time, vouchers string) (r SyncResult, err error) {

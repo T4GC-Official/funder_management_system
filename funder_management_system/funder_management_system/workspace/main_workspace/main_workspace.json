@@ -128,9 +128,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Tally Import",
+   "label": "Sent to Tally",
    "link_count": 0,
-   "link_to": "Tally Import",
+   "link_to": "Tally Sent Voucher",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -206,7 +206,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-26 02:00:00.000000",
+ "modified": "2026-12-28 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Funder Management System",
  "name": "Main Workspace",

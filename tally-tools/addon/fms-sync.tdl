@@ -1,5 +1,7 @@
 ;; FMS add-on for TallyPrime
-;; Adds "Sync with FMS" to Gateway of Tally.
+;; Adds "Sync with FMS" to Gateway of Tally. It creates the ledgers and cost centres that
+;; FMS expense vouchers name. The vouchers themselves come through the connector, or from
+;; the file that FMS offers under Tally Settings.
 ;; Fill in the three settings below, then load this file under F1 (Help) > TDLs & Add-Ons.
 ;; The API key and secret belong to an FMS user that has only the role "Tally Sync".
 
@@ -25,8 +27,10 @@
 [Menu: FMS Menu]
 
     Title    : "Sync with FMS"
-    Key Item : "Send Vouchers to FMS"  : S : Call : FMS Send Vouchers
-    Key Item : "Get Donors and Grants" : G : Call : FMS Get Masters
+    Key Item : "Get Donors, Grants and Ledgers" : G : Call : FMS Get Masters
+    ;; The other direction, for organisations that enter expenses in Tally. Remove the two
+    ;; semicolons to show it.
+    ;; Key Item : "Send Vouchers to FMS"  : S : Call : FMS Send Vouchers
     Indent
     Item     : "Quit" : Quit
 
@@ -161,7 +165,7 @@
     Set as  : $Name
     XML Tag : "NAME"
 
-;; ---------------------------------------------------------------- get donors and grants
+;; ---------------------------------------------------------------- get donors, grants and ledgers
 
 [Function: FMS Get Masters]
 
@@ -194,6 +198,8 @@
     Part : FMS Company
 
 ;; Creates one ledger or cost centre, and never changes one that exists.
+;; FMS sends the kinds DONOR and LEDGER (ledgers with cost centres), CLEARING (a ledger
+;; without cost centres) and GRANT (a cost centre).
 [Function: FMS Add Master]
 
     Parameter : FMS Kind  : String
@@ -201,21 +207,25 @@
     Parameter : FMS Under : String
     Returns   : Logical
 
-    10 : IF : ##FMSKind = "DONOR"
-    20 :     IF : NOT $$IsEmpty:$Name:Ledger:##FMSName
+    10 : IF : ##FMSKind = "GRANT"
+    20 :     IF : NOT $$IsEmpty:$Name:CostCentre:##FMSName
     30 :         RETURN : No
     40 :     ENDIF
-    50 :     NEW OBJECT : Ledger
+    50 :     NEW OBJECT : Cost Centre
     60 :     SET VALUE  : Name : ##FMSName
-    70 :     SET VALUE  : Parent : ##FMSUnder
-    80 :     SET VALUE  : IsCostCentresOn : Yes
-    90 : ELSE
-   100 :     IF : NOT $$IsEmpty:$Name:CostCentre:##FMSName
-   110 :         RETURN : No
-   120 :     ENDIF
-   130 :     NEW OBJECT : Cost Centre
-   140 :     SET VALUE  : Name : ##FMSName
-   150 :     SET VALUE  : Category : ##FMSUnder
+    70 :     SET VALUE  : Category : ##FMSUnder
+    80 : ELSE
+    90 :     IF : NOT $$IsEmpty:$Name:Ledger:##FMSName
+   100 :         RETURN : No
+   110 :     ENDIF
+   120 :     NEW OBJECT : Ledger
+   130 :     SET VALUE  : Name : ##FMSName
+   140 :     SET VALUE  : Parent : ##FMSUnder
+   150 :     IF : ##FMSKind = "CLEARING"
+   152 :         SET VALUE  : IsCostCentresOn : No
+   154 :     ELSE
+   156 :         SET VALUE  : IsCostCentresOn : Yes
+   158 :     ENDIF
    160 : ENDIF
    170 : CREATE TARGET
    180 : RETURN : Yes

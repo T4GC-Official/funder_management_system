@@ -51,21 +51,34 @@ A comprehensive Frappe-based application designed to streamline funder and grant
   - Module-level permission controls
   - Audit history for all transactions
 
-## Importing expenses from Tally
+## Sending expenses to Tally
 
-Expenses are entered in TallyPrime and imported into FMS from a Day Book file.
+Expenses are entered in FMS. TallyPrime receives them for accounting, together with the donors and grants they belong to.
 
-1. **Set up once.** In **Tally Settings**, use *Download Donors and Grants for Tally* and import that file as masters in Tally, with *Ignore Duplicates* for masters that already exist. Any other choice can move your existing ledgers to another group. This creates one cost centre per grant. Cost centres that already exist can be mapped instead.
-2. **In Tally**, enter expenses as usual and choose the grant's cost centre. Export the Day Book with the file format *XML (Data Interchange)*, for example once a month.
-3. **In FMS**, create a **Tally Import** and attach the file. Fill in what is marked *Review*, then choose *Import Ready Rows*. Each row becomes a submitted Expense Item.
+| In FMS | In Tally |
+|---|---|
+| Donor | Ledger, under the group named in Tally Settings |
+| Grant Agreement | Cost centre |
+| Budget sub-category | Expense ledger |
+| Submitted Expense Item | Journal voucher: the expense ledger is debited with the grant as cost centre, and one clearing ledger is credited |
 
-The same period can be imported again. Vouchers that did not change are left alone. Vouchers that were changed or cancelled in Tally are listed, and the earlier Expense Item is only replaced or cancelled after *Skip* is cleared.
+When you pay a bill in Tally, book the payment against the clearing ledger, by default *FMS Expenses Payable*.
 
-With a file, a voucher that is **deleted** in Tally is simply missing, so FMS cannot notice it. Cancel vouchers in Tally (Alt+X) instead of deleting them, or use the connector or add-on below.
+1. **Set up once.** In **Tally Settings**, fill in *Send Expenses Dated From*. Nothing is sent while it is empty, and earlier expenses are never sent, so choose a day from which your books do not yet hold these expenses. List the Tally ledger of each budget sub-category under *Ledgers*; a sub-category that is not listed is booked to a ledger named like the sub-category.
+2. **Send.** Use one of two ways:
+   - The **connector** in [tally-tools](tally-tools/README.md) runs on the Tally computer. It creates missing ledgers and cost centres, adds the vouchers and tells FMS which ones Tally has.
+   - Without it, choose *Download Donors, Grants and Ledgers* in Tally Settings and import that file in Tally as masters, with *Ignore Duplicates*. Then choose *Download Expenses for Tally* and import that file under *Import > Transactions*. When Tally reports the vouchers as created, answer *Tally Imported It* in FMS.
+3. **See what was sent** in the list **Sent to Tally**.
 
-Tally's files are large, about 30 KB per voucher. The upload limit is *Max File Size* in System Settings, 5 MB by default, which is roughly 150 vouchers. Raise the limit, export a shorter period, or use the connector.
+An expense that is cancelled in FMS after it was sent is followed by a second Journal that reverses the first, on the same date. An amended expense is reversed and sent again with its new values. FMS never changes or deletes a voucher in Tally.
 
-To send vouchers without a file, use the connector or the Tally add-on in [tally-tools](tally-tools/README.md).
+FMS gives out each voucher only until it is marked as sent. With the file, that depends on your answer: FMS offers no further file until you have said whether Tally imported the last one, because the same vouchers imported twice may be doubled in Tally. FMS cannot tell which vouchers of a file Tally took. If Tally created only some of them, correct what it reported and import the same file again before you answer. The connector does not have this limit, because it checks each voucher.
+
+Expense ledgers that already exist in Tally are left as they are. Check that *Cost centres are applicable* is set to Yes on each of them, or Tally may store the voucher without the grant.
+
+This has not been run against TallyPrime yet. Try it on a copy of your company first.
+
+Expenses can also go the other way, from a Tally Day Book into FMS, with the **Tally Import** form. It is not shown on the workspace; open it from the search bar. Use only one direction.
 
 ## Installation
 

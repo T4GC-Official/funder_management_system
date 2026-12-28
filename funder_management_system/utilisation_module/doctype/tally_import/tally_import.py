@@ -19,6 +19,7 @@ from funder_management_system.tally.day_book import (
 	read_day_book,
 	voucher_lines,
 )
+from funder_management_system.tally.expenses import is_fms_voucher
 from funder_management_system.utilisation_module.doctype.expense_item.expense_item import (
 	create_utilisation_entries,
 )
@@ -130,15 +131,16 @@ class TallyImport(Document):
 			)
 
 		ledger_map = {normalise(row.tally_ledger): row for row in settings.ledger_mapping}
-		vouchers = day_book["vouchers"]
+		# Vouchers that FMS itself sent to Tally are not new expenses.
+		vouchers = [voucher for voucher in day_book["vouchers"] if not is_fms_voucher(voucher)]
 		guids = [voucher["guid"] for voucher in vouchers]
 		imported = get_imported_lines(guids)
 
 		self.set("rows", [row for row in self.rows if row.status == "Imported"])
 		self.tally_company = company
 		if not self.whole_period:
-			self.from_date = min(voucher["date"] for voucher in vouchers)
-			self.to_date = max(voucher["date"] for voucher in vouchers)
+			self.from_date = min(voucher["date"] for voucher in day_book["vouchers"])
+			self.to_date = max(voucher["date"] for voucher in day_book["vouchers"])
 		self.already_imported_count = 0
 		self.optional_count = 0
 		self.error_message = None

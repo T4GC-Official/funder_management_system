@@ -7,11 +7,27 @@ from frappe.model.document import Document
 
 from funder_management_system.tally.day_book import normalise
 
+DEFAULTS = {
+	"clearing_ledger": "FMS Expenses Payable",
+	"clearing_ledger_group": "Current Liabilities",
+	"expense_ledger_group": "Indirect Expenses",
+}
+
 
 class TallySettings(Document):
 	def validate(self):
+		# Settings saved before these fields existed have no value for them.
+		for fieldname, value in DEFAULTS.items():
+			if not self.get(fieldname):
+				self.set(fieldname, value)
 		self.check_duplicates("ledger_mapping", "tally_ledger")
 		self.check_duplicates("cost_centre_mapping", "tally_cost_centre")
+		if normalise(self.clearing_ledger) in {normalise(row.tally_ledger) for row in self.ledger_mapping}:
+			frappe.throw(
+				_("{0} is the clearing ledger, so it cannot also be an expense ledger.").format(
+					frappe.bold(self.clearing_ledger)
+				)
+			)
 		for row in self.ledger_mapping:
 			if row.ignore_ledger:
 				row.budget_sub_category = None
