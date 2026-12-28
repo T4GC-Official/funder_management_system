@@ -10,7 +10,8 @@ import frappe
 from frappe import _
 from frappe.core.doctype.file.file import File
 from frappe.model.document import Document
-from frappe.utils import flt, fmt_money, formatdate, getdate
+from frappe.utils import flt, fmt_money, formatdate, get_datetime, getdate, now_datetime
+from frappe.utils.background_jobs import is_job_enqueued
 
 from funder_management_system.tally.day_book import (
 	DayBookError,
@@ -32,6 +33,37 @@ ROWS_PER_UTILISATION_RECORD = 25
 # Larger imports run in the background so that the browser request does not time out.
 MAX_ROWS_IN_REQUEST = 25
 MAX_DAY_BOOK_BYTES = 100 * 1024 * 1024
+IMPORT_TIMEOUT = 3600
+
+# What Tally sent and what an import wrote. Saving the form, or a call to the API, never changes these.
+TALLY_ROW_FIELDS = (
+	"voucher_date",
+	"voucher_type",
+	"voucher_number",
+	"party",
+	"narration",
+	"tally_guid",
+	"line_key",
+	"tally_ledger",
+	"tally_cost_centre",
+	"amount",
+	"change_type",
+	"previous_expense_item",
+	"expense_item",
+	"utilisation_record",
+	"status",
+)
+TALLY_FIELDS = (
+	"status",
+	"source",
+	"whole_period",
+	"tally_company",
+	"tally_company_id",
+	"from_date",
+	"to_date",
+	"error_message",
+	"import_started_on",
+)
 
 NEW = "New"
 CHANGED = "Changed in Tally"
@@ -46,6 +78,9 @@ FILE_UPLOAD = "File Upload"
 
 class TallyImport(Document):
 	def validate(self):
+		# The rows are trusted only when this code has just built them from Tally's own data.
+		if not self.flags.day_book_loaded:
+			self.keep_tally_values()
 		file_changed = self.is_new() or self.has_value_changed("tally_file")
 		if self.tally_file and file_changed and not self.flags.day_book_loaded:
 			if any(row.status == "Imported" for row in self.rows):
@@ -55,6 +90,21 @@ class TallyImport(Document):
 			self.read_file()
 		self.complete_rows()
 		self.set_totals()
+
+	def keep_tally_values(self):
+		"""Rows come from Tally and are completed by people. Whoever saves this document can
+		choose the FMS values and Skip, and nothing else: not an amount, not which expense a
+		row replaces, and no row of their own."""
+		before = self.get_doc_before_save()
+		stored = {row.name: row for row in before.rows} if before else {}
+		if {row.name for row in self.rows} != set(stored):
+			frappe.throw(_("Rows cannot be added or removed here. Use Read File Again."))
+		for row in self.rows:
+			for field in TALLY_ROW_FIELDS:
+				row.set(field, stored[row.name].get(field))
+		if before:
+			for field in TALLY_FIELDS:
+				self.set(field, before.get(field))
 
 	# ---------------------------------------------------------------- reading the file
 
@@ -288,6 +338,7 @@ class TallyImport(Document):
 
 		self.status = "Draft"
 		self.error_message = None
+		self.flags.day_book_loaded = True
 		self.save()
 
 	def check_changed_vouchers(self):
@@ -310,6 +361,12 @@ class TallyImport(Document):
 
 	def cancel_previous(self, row):
 		item = frappe.get_doc("Expense Item", row.previous_expense_item)
+		if item.tally_line_key != row.line_key:
+			frappe.throw(
+				_("Row {0}: {1} did not come from this Tally line. Read the file again.").format(
+					row.idx, frappe.bold(item.name)
+				)
+			)
 		if item.docstatus == 0:
 			frappe.throw(
 				_("Row {0}: {1} is a draft. Submit or delete it, then read the file again.").format(
@@ -500,6 +557,7 @@ def read_file_again(name: str):
 	check_not_running(doc)
 	# The person asked for a fresh start, so values entered here earlier are not kept.
 	doc.read_file()
+	doc.flags.day_book_loaded = True
 	doc.save()
 
 
@@ -548,15 +606,25 @@ def start_import(name: str):
 		doc.import_ready_rows()
 		return {"background": False}
 
-	doc.db_set({"status": "Importing", "error_message": None})
+	doc.db_set({"status": "Importing", "error_message": None, "import_started_on": now_datetime()})
 	frappe.enqueue(
 		"funder_management_system.utilisation_module.doctype.tally_import.tally_import.import_in_background",
 		queue="long",
-		timeout=3600,
+		timeout=IMPORT_TIMEOUT,
+		job_id=get_import_job_id(doc.name),
 		enqueue_after_commit=True,
 		name=doc.name,
 	)
 	return {"background": True}
+
+
+@frappe.whitelist()
+def check_import(name: str):
+	"""Used by the form while an import runs. Frees an import whose background job was lost."""
+	doc = frappe.get_doc("Tally Import", name, for_update=True)
+	doc.check_permission("write")
+	check_not_running(doc)
+	return doc.status
 
 
 def import_in_background(name):
@@ -571,16 +639,48 @@ def import_in_background(name):
 			name,
 			{"status": "Failed", "error_message": frappe.utils.strip_html(str(e))[:500]},
 		)
-	frappe.db.commit()
-	frappe.publish_realtime("tally_import_finished", {"name": name}, user=frappe.session.user)
+	# The job commits when it ends, and the form reloads only after that.
+	frappe.publish_realtime(
+		"tally_import_finished", {"name": name}, user=frappe.session.user, after_commit=True
+	)
 
 
 # -------------------------------------------------------------------- helpers
 
 
+def get_import_job_id(name):
+	return f"tally_import::{name}"
+
+
+def is_import_running(doc):
+	if doc.status != "Importing":
+		return False
+	started = doc.import_started_on and get_datetime(doc.import_started_on)
+	if not started:
+		return False
+	age = (now_datetime() - started).total_seconds()
+	if age > IMPORT_TIMEOUT + 300:
+		return False
+	# The job is queued when the request that started it ends, so a young import counts as running.
+	return age < 120 or is_job_enqueued(get_import_job_id(doc.name))
+
+
 def check_not_running(doc):
-	if doc.status == "Importing":
+	"""Refuse while the import runs. If its job was lost, for example when the server was
+	restarted, free the document: an import writes everything at its end, so one that
+	stopped has imported nothing."""
+	if doc.status != "Importing":
+		return
+	if is_import_running(doc):
 		frappe.throw(_("This import is still running."))
+	doc.db_set(
+		{
+			"status": "Failed",
+			"error_message": _(
+				"The import stopped before it finished. Nothing was imported. Start it again."
+			),
+		}
+	)
 
 
 def remember_matches(rows, values):
@@ -620,9 +720,10 @@ def get_file_content(file_url):
 	for name in frappe.get_all("File", filters={"file_url": file_url}, pluck="name"):
 		file = frappe.get_doc("File", name)
 		if file.has_permission("read"):
-			with open(file.get_full_path(), "rb") as f:
-				content = f.read()
-			return decompress(content) if content.startswith(b"\x1f\x8b") else content
+			content = file.get_content()
+			if isinstance(content, bytes) and content.startswith(b"\x1f\x8b"):
+				return decompress(content)
+			return content
 	frappe.throw(_("The Tally file was not found. Attach it again."))
 
 

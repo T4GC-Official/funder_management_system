@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import frappe
-from frappe.utils import flt
+from frappe.utils import add_to_date, flt
 
 from funder_management_system.tally.day_book import DayBookError, read_day_book, voucher_lines
 from funder_management_system.tally.masters import build_masters_xml, list_masters
@@ -26,6 +26,7 @@ from funder_management_system.tests.test_logic_fixes import (
 )
 from funder_management_system.utilisation_module.doctype.tally_import import tally_import
 from funder_management_system.utilisation_module.doctype.tally_import.tally_import import (
+	check_import,
 	fill_rows,
 	import_in_background,
 	start_import,
@@ -496,6 +497,110 @@ class TestTallyImport(IntegrationTestCase):
 		frappe.set_user(users["Utilisation Module Full Access"])
 		self.run_import(doc)
 		self.assertEqual(doc.status, "Imported")
+
+	# ---------------------------------------------------------------- what a save may change
+
+	def test_saving_cannot_change_what_tally_sent(self):
+		other = self.run_import(self.upload(self.payment(guid=f"guid-{uid()}"))).rows[0].expense_item
+		doc = self.upload(self.payment())
+		doc.rows[0].update(
+			{
+				"amount": 999999,
+				"change_type": "Not in Tally",
+				"previous_expense_item": other,
+				"status": "Imported",
+			}
+		)
+		doc.status = "Imported"
+		doc.save()
+		row = doc.rows[0]
+		self.assertEqual((row.amount, row.change_type, row.previous_expense_item), (1000, "New", None))
+		self.assertEqual((row.status, doc.status), ("Ready", "Draft"))
+
+		doc.append("rows", {"change_type": "Not in Tally", "previous_expense_item": other, "amount": 1})
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot be added or removed"):
+			doc.save()
+		self.assertEqual(frappe.db.get_value("Expense Item", other, "docstatus"), 1)
+
+	def test_new_import_cannot_bring_its_own_rows(self):
+		doc = self.upload(self.payment())
+		copy = frappe.get_doc(
+			{
+				"doctype": "Tally Import",
+				"tally_file": doc.tally_file,
+				"rows": [{"change_type": "New", "amount": 5, "status": "Imported"}],
+			}
+		)
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot be added or removed"):
+			copy.insert()
+
+	def test_only_the_expense_of_a_tally_line_is_replaced(self):
+		other = self.run_import(self.upload(self.payment(guid=f"guid-{uid()}"))).rows[0].expense_item
+		self.run_import(self.upload(self.payment()))
+		doc = self.upload(self.payment(1500))
+		# Written straight into the database, past every check a save makes.
+		frappe.db.set_value(
+			"Tally Import Row",
+			doc.rows[0].name,
+			{
+				"previous_expense_item": other,
+				"skip_row": 0,
+				"status": "Ready",
+				"change_type": "Not in Tally",
+				"line_key": "planted",
+			},
+		)
+		frappe.db.set_value("Tally Import", doc.name, "ready_count", 1)
+		with self.assertRaisesRegex(frappe.ValidationError, "did not come from this Tally line"):
+			start_import(doc.name)
+		self.assertEqual(frappe.db.get_value("Expense Item", other, "docstatus"), 1)
+
+	def test_lost_import_is_freed(self):
+		doc = self.upload(*[self.payment(10, guid=f"guid-{uid()}") for _ in range(30)])
+		with patch.object(frappe, "enqueue"):
+			start_import(doc.name)
+		with self.assertRaisesRegex(frappe.ValidationError, "still running"):
+			check_import(doc.name)
+
+		# The worker was stopped: the job is gone and nothing was written.
+		frappe.db.set_value("Tally Import", doc.name, "import_started_on", add_to_date(None, minutes=-10))
+		with patch.object(tally_import, "is_job_enqueued", return_value=False):
+			self.assertEqual(check_import(doc.name), "Failed")
+		doc.reload()
+		self.assertIn("stopped before it finished", doc.error_message)
+		self.assertEqual(self.spent(), 0)
+		with patch.object(frappe, "enqueue") as enqueue:
+			self.assertTrue(start_import(doc.name)["background"])
+		self.assertEqual(enqueue.call_args.kwargs["job_id"], f"tally_import::{doc.name}")
+
+		# A job that is still queued or running is left alone.
+		frappe.db.set_value("Tally Import", doc.name, "import_started_on", add_to_date(None, minutes=-10))
+		with patch.object(tally_import, "is_job_enqueued", return_value=True):
+			with self.assertRaisesRegex(frappe.ValidationError, "still running"):
+				check_import(doc.name)
+
+	def test_sync_is_not_blocked_by_a_lost_import(self):
+		guids = [f"{self.company_id}-{uid()}" for _ in range(30)]
+		vouchers = [self.payment(10, guid=guid) for guid in guids]
+		name = self.sync(*vouchers)["name"]
+		with patch.object(frappe, "enqueue"):
+			start_import(name)
+		with self.assertRaisesRegex(frappe.ValidationError, "being imported now"):
+			self.sync(*vouchers, self.payment(guid=f"{self.company_id}-{uid()}"))
+		frappe.db.set_value("Tally Import", name, "import_started_on", add_to_date(None, hours=-3))
+		result = self.sync(*vouchers, self.payment(guid=f"{self.company_id}-{uid()}"))
+		self.assertEqual((result["name"], result["ready"]), (name, 31))
+
+	def test_copy_of_an_expense_has_no_tally_reference(self):
+		doc = self.run_import(self.upload(self.payment()))
+		item = frappe.get_doc("Expense Item", doc.rows[0].expense_item)
+		copy = frappe.copy_doc(item, ignore_no_copy=False)
+		self.assertEqual((copy.tally_guid, copy.tally_line_key, copy.tally_amount), (None, None, None))
+		self.assertEqual(copy.utilised_amount, 1000)
+
+	def test_only_a_tally_envelope_is_read(self):
+		with self.assertRaisesRegex(DayBookError, "ENVELOPE"):
+			read_day_book(b"<html><body>Bad gateway</body></html>", allow_empty=True)
 
 	def test_masters_file(self):
 		root = ET.fromstring(build_masters_xml())

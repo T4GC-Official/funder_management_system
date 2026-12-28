@@ -12,6 +12,7 @@
   "source",
   "whole_period",
   "tally_company_id",
+  "import_started_on",
   "error_message",
   "summary_section",
   "from_date",
@@ -85,6 +86,14 @@
    "fieldtype": "Data",
    "hidden": 1,
    "label": "Tally Company ID",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "import_started_on",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Import Started On",
    "no_copy": 1,
    "read_only": 1
   },
@@ -199,7 +208,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-26 03:30:00.000000",
+ "modified": "2026-12-28 07:00:00.000000",
  "modified_by": "Administrator",
  "module": "Utilisation Module",
  "name": "Tally Import",

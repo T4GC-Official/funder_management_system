@@ -17,7 +17,9 @@ from werkzeug.wrappers import Response
 
 from funder_management_system.tally.day_book import DayBookError, read_day_book
 from funder_management_system.utilisation_module.doctype.tally_import.tally_import import (
+	check_not_running,
 	get_earlier_choices,
+	is_import_running,
 	store_day_book,
 )
 
@@ -74,8 +76,9 @@ def receive(from_date, to_date, company, company_id, source):
 		return {"name": None, "message": _("Tally has no vouchers in this period.")}
 
 	doc = get_open_import(company_id, from_date, to_date) or frappe.new_doc("Tally Import")
-	if doc.status == "Importing":
+	if is_import_running(doc):
 		frappe.throw(_("{0} is being imported now. Try again in a few minutes.").format(doc.name))
+	check_not_running(doc)
 
 	before = snapshot(doc)
 	doc.update(

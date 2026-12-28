@@ -198,13 +198,15 @@
    "fieldname": "tally_voucher_type",
    "fieldtype": "Data",
    "label": "Voucher Type",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "tally_voucher_number",
    "fieldtype": "Data",
    "label": "Voucher Number",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "column_break_tally",
@@ -214,20 +216,23 @@
    "fieldname": "tally_amount",
    "fieldtype": "Currency",
    "label": "Amount in Tally",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "tally_date",
    "fieldtype": "Date",
    "label": "Date in Tally",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "tally_guid",
    "fieldtype": "Data",
    "label": "Tally Voucher ID",
    "read_only": 1,
-   "search_index": 1
+   "search_index": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "tally_line_key",
@@ -235,13 +240,14 @@
    "hidden": 1,
    "label": "Tally Line Key",
    "read_only": 1,
-   "search_index": 1
+   "search_index": 1,
+   "no_copy": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-28 05:30:00.000000",
+ "modified": "2026-12-28 07:00:00.000000",
  "modified_by": "Administrator",
  "module": "Utilisation Module",
  "name": "Expense Item",

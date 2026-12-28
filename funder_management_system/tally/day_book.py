@@ -29,6 +29,8 @@ def normalise(name):
 def read_day_book(content, allow_empty=False):
 	"""Return {"company": str, "vouchers": [voucher, ...]} from the exported file (bytes)."""
 	root = _parse(content)
+	if root.tag != "ENVELOPE":
+		raise DayBookError("This is not a Tally export: it does not start with ENVELOPE.")
 
 	vouchers = OrderedDict()
 	for element in root.iter("VOUCHER"):

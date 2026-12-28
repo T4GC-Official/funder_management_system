@@ -33,6 +33,12 @@ frappe.ui.form.on("Tally Import", {
 		if (frm.is_new()) return;
 		if (frm.doc.status === "Importing") {
 			frm.set_intro(__("The import is running. This page updates when it is done."));
+			if (frm.perm[0].write) {
+				// Also frees an import whose background job was lost.
+				frm.add_custom_button(__("Check Again"), () => {
+					call(frm, "check_import");
+				});
+			}
 			return;
 		}
 		if (!frm.perm[0].write) return;
@@ -48,8 +54,11 @@ frappe.ui.form.on("Tally Import", {
 		if (frm.doc.status !== "Imported") {
 			frm.add_custom_button(__("Read File Again"), () =>
 				when_saved(frm, () =>
-					frappe.confirm(__("Rows that are not imported yet are rebuilt from the file. Choices made on them are lost."), () =>
-						call(frm, "read_file_again")
+					frappe.confirm(
+						__(
+							"Rows that are not imported yet are rebuilt from the file. Choices made on them are lost."
+						),
+						() => call(frm, "read_file_again")
 					)
 				)
 			);
@@ -67,7 +76,11 @@ function when_saved(frm, action) {
 
 function call(frm, method, args = {}) {
 	return frappe
-		.call({ method: `${TALLY_IMPORT}.${method}`, args: { name: frm.doc.name, ...args }, freeze: true })
+		.call({
+			method: `${TALLY_IMPORT}.${method}`,
+			args: { name: frm.doc.name, ...args },
+			freeze: true,
+		})
 		.then(() => frm.reload_doc());
 }
 
@@ -75,7 +88,9 @@ function import_rows(frm) {
 	when_saved(frm, () => {
 		const rows = frm.doc.rows.filter((row) => row.status === "Ready");
 		const replaced = rows.filter(
-			(row) => ["Changed in Tally", ...CANCELS_EXPENSE].includes(row.change_type) && row.previous_expense_item
+			(row) =>
+				["Changed in Tally", ...CANCELS_EXPENSE].includes(row.change_type) &&
+				row.previous_expense_item
 		).length;
 		let message = __("{0} row(s) will be imported as submitted Expense Items.", [
 			rows.filter((row) => !CANCELS_EXPENSE.includes(row.change_type)).length,
@@ -98,7 +113,8 @@ function fill_selected_rows(frm) {
 			return;
 		}
 
-		const same = (field) => (rows.every((row) => row[field] === rows[0][field]) ? rows[0][field] : null);
+		const same = (field) =>
+			rows.every((row) => row[field] === rows[0][field]) ? rows[0][field] : null;
 		const dialog = new frappe.ui.Dialog({
 			title: __("Fill {0} Row(s)", [rows.length]),
 			fields: [
@@ -136,7 +152,11 @@ function fill_selected_rows(frm) {
 			primary_action(values) {
 				const { remember, ...chosen } = values;
 				dialog.hide();
-				call(frm, "fill_rows", { rows: rows.map((row) => row.name), values: chosen, remember });
+				call(frm, "fill_rows", {
+					rows: rows.map((row) => row.name),
+					values: chosen,
+					remember,
+				});
 			},
 		});
 		dialog.show();
