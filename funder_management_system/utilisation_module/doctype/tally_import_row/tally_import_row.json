@@ -1,0 +1,243 @@
+{
+ "actions": [],
+ "creation": "2026-12-26 02:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "skip_row",
+  "status",
+  "voucher_date",
+  "voucher_number",
+  "tally_ledger",
+  "tally_cost_centre",
+  "amount",
+  "message",
+  "fms_section",
+  "budget_sub_category",
+  "budget_category",
+  "budget_plan",
+  "financial_year",
+  "quarter",
+  "column_break_fms",
+  "grant_agreement",
+  "donor",
+  "tranche",
+  "utilisation_record",
+  "expense_item",
+  "tally_section",
+  "voucher_type",
+  "party",
+  "change_type",
+  "column_break_tally",
+  "narration",
+  "previous_expense_item",
+  "tally_guid",
+  "line_key"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "default": "0",
+   "fieldname": "skip_row",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Skip"
+  },
+  {
+   "columns": 1,
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Ready\nReview\nSkipped\nImported",
+   "read_only": 1
+  },
+  {
+   "fieldname": "voucher_date",
+   "fieldtype": "Date",
+   "label": "Date",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "voucher_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Voucher No.",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "tally_ledger",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tally Ledger",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "tally_cost_centre",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Cost Centre",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Amount",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "message",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "What to Check",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fms_section",
+   "fieldtype": "Section Break",
+   "label": "In FMS"
+  },
+  {
+   "fieldname": "budget_sub_category",
+   "fieldtype": "Link",
+   "label": "Budget Sub-Category",
+   "options": "Budget Sub-Category"
+  },
+  {
+   "fieldname": "budget_category",
+   "fieldtype": "Link",
+   "label": "Budget Category",
+   "options": "Budget Category",
+   "read_only": 1
+  },
+  {
+   "fieldname": "budget_plan",
+   "fieldtype": "Link",
+   "label": "Budget Plan",
+   "options": "Budget Plan"
+  },
+  {
+   "fieldname": "financial_year",
+   "fieldtype": "Data",
+   "label": "Financial Year",
+   "read_only": 1
+  },
+  {
+   "fieldname": "quarter",
+   "fieldtype": "Data",
+   "label": "Quarter",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_fms",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "grant_agreement",
+   "fieldtype": "Link",
+   "label": "Grant Agreement",
+   "options": "Grant Agreement"
+  },
+  {
+   "fieldname": "donor",
+   "fieldtype": "Link",
+   "label": "Donor",
+   "options": "Donor",
+   "read_only": 1
+  },
+  {
+   "description": "Exactly as named in the Grant Agreement.",
+   "fieldname": "tranche",
+   "fieldtype": "Data",
+   "label": "Tranche"
+  },
+  {
+   "fieldname": "utilisation_record",
+   "fieldtype": "Link",
+   "label": "Utilisation Record",
+   "options": "Utilisation Record",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expense_item",
+   "fieldtype": "Link",
+   "label": "Expense Item",
+   "options": "Expense Item",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tally_section",
+   "fieldtype": "Section Break",
+   "label": "In Tally"
+  },
+  {
+   "fieldname": "voucher_type",
+   "fieldtype": "Data",
+   "label": "Voucher Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Data",
+   "label": "Party",
+   "read_only": 1
+  },
+  {
+   "fieldname": "change_type",
+   "fieldtype": "Select",
+   "label": "Change",
+   "options": "New\nChanged in Tally\nRemoved in Tally\nCancelled in FMS\nReversal\nNot in Tally",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_tally",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "narration",
+   "fieldtype": "Small Text",
+   "label": "Narration",
+   "read_only": 1
+  },
+  {
+   "fieldname": "previous_expense_item",
+   "fieldtype": "Link",
+   "label": "Earlier Expense Item",
+   "options": "Expense Item",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tally_guid",
+   "fieldtype": "Data",
+   "label": "Tally Voucher ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "line_key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Line Key",
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-28 07:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Utilisation Module",
+ "name": "Tally Import Row",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,144 @@
+{
+ "actions": [],
+ "creation": "2026-12-26 02:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company_section",
+  "tally_company",
+  "cost_category",
+  "column_break_company",
+  "donor_ledger_group",
+  "expenses_section",
+  "send_expenses_from",
+  "clearing_ledger",
+  "column_break_expenses",
+  "expense_ledger_group",
+  "clearing_ledger_group",
+  "ledger_section",
+  "ledger_mapping",
+  "cost_centre_section",
+  "cost_centre_mapping"
+ ],
+ "fields": [
+  {
+   "fieldname": "company_section",
+   "fieldtype": "Section Break",
+   "label": "Tally Company"
+  },
+  {
+   "description": "Optional. When filled, FMS exchanges data only with this Tally company.",
+   "fieldname": "tally_company",
+   "fieldtype": "Data",
+   "label": "Company Name in Tally"
+  },
+  {
+   "default": "Primary Cost Category",
+   "description": "The Tally cost category that holds one cost centre per grant.",
+   "fieldname": "cost_category",
+   "fieldtype": "Data",
+   "label": "Cost Category for Grants",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_company",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Indirect Incomes",
+   "description": "The Tally group in which new donor ledgers are created. When you import the masters file in Tally, choose Ignore Duplicates, so that existing ledgers stay as they are.",
+   "fieldname": "donor_ledger_group",
+   "fieldtype": "Data",
+   "label": "Group for Donor Ledgers",
+   "reqd": 1
+  },
+  {
+   "fieldname": "expenses_section",
+   "fieldtype": "Section Break",
+   "label": "Expenses to Tally",
+   "description": "Each submitted expense goes to Tally as a Journal voucher: the expense ledger of its budget sub-category is debited with the grant as cost centre, and the clearing ledger is credited."
+  },
+  {
+   "fieldname": "send_expenses_from",
+   "fieldtype": "Date",
+   "label": "Send Expenses Dated From",
+   "description": "Expenses dated on or after this day go to Tally. While this is empty, nothing is sent. Choose a day from which your books in Tally do not yet hold these expenses."
+  },
+  {
+   "fieldname": "clearing_ledger",
+   "fieldtype": "Data",
+   "label": "Clearing Ledger",
+   "default": "FMS Expenses Payable",
+   "reqd": 1,
+   "description": "Credited by every expense voucher. When you pay, book the payment against this ledger in Tally."
+  },
+  {
+   "fieldname": "column_break_expenses",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expense_ledger_group",
+   "fieldtype": "Data",
+   "label": "Group for Expense Ledgers",
+   "default": "Indirect Expenses",
+   "reqd": 1,
+   "description": "The Tally group in which new expense ledgers are created."
+  },
+  {
+   "fieldname": "clearing_ledger_group",
+   "fieldtype": "Data",
+   "label": "Group for the Clearing Ledger",
+   "default": "Current Liabilities",
+   "reqd": 1
+  },
+  {
+   "description": "The Tally ledger of each budget sub-category. A sub-category without a row is booked to a ledger named like the sub-category. When several ledgers belong to one sub-category, the first row receives its expenses.",
+   "fieldname": "ledger_section",
+   "fieldtype": "Section Break",
+   "label": "Ledgers"
+  },
+  {
+   "fieldname": "ledger_mapping",
+   "fieldtype": "Table",
+   "label": "Ledger Mapping",
+   "options": "Tally Ledger Mapping"
+  },
+  {
+   "description": "Only needed when a cost centre is not named exactly like its Grant Agreement ID.",
+   "fieldname": "cost_centre_section",
+   "fieldtype": "Section Break",
+   "label": "Cost Centres"
+  },
+  {
+   "fieldname": "cost_centre_mapping",
+   "fieldtype": "Table",
+   "label": "Cost Centre Mapping",
+   "options": "Tally Cost Centre Mapping"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-28 08:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Utilisation Module",
+ "name": "Tally Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Fundraising Admin",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

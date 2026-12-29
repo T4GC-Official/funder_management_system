@@ -48,6 +48,19 @@ PERMISSION_SETS = {
 	# Added to a rule that another entry creates: replace a cancelled record with a corrected copy.
 	"amend_only": {"amend": 1},
 	"report_only": {"report": 1},
+	"manage_access": {
+		"read": 1,
+		"write": 1,
+		"create": 1,
+		"delete": 1,
+		"report": 1,
+		"export": 1,
+		"print": 1,
+	},
+	"draft_access": {"read": 1, "write": 1, "create": 1},
+	"settings_access": {"read": 1, "write": 1, "create": 1},
+	# Records that only FMS itself writes. "create" lets a role use the feature that writes them.
+	"feed_access": {"read": 1, "create": 1},
 	"perm_level_1": {"read": 1, "write": 1},
 	"read_only": {"read": 1},
 	"todo_access": {
@@ -82,6 +95,7 @@ def setup_module_specific_roles():
 			"Org Toolkit Full Access",
 			"Org Toolkit View Access",
 			"To Do Access",
+			"Tally Sync",
 		]
 		create_roles_if_missing(fms_roles)
 		setup_budget_allocation_module_roles()
@@ -212,6 +226,17 @@ def setup_utilisation_module_roles():
 		("Utilisation Module Full Access", "Budget Sub-Category", "select_only", 0),
 		("Utilisation Module Full Access", "Currency", "select_only", 0),
 		("Utilisation Module Full Access", "Engagement Checklist Master", "read_only", 0),
+		("Utilisation Module Full Access", "Tally Import", "manage_access", 0),
+		("Utilisation Module Full Access", "Tally Settings", "settings_access", 0),
+		("Utilisation Module View Access", "Tally Import", "view_access", 0),
+		# For the user account of the Tally connector: it fetches expenses for Tally and marks
+		# them as sent, and can add import drafts, but not import them.
+		("Tally Sync", "Tally Import", "draft_access", 0),
+		("Utilisation Module Full Access", "Tally Sent Voucher", "feed_access", 0),
+		("Utilisation Module View Access", "Tally Sent Voucher", "read_only", 0),
+		("Tally Sync", "Tally Sent Voucher", "feed_access", 0),
+		("Tally Sync", "Tally Settings", "read_only", 0),
+		("Tally Sync", "Grant Agreement", "read_only", 0),
 		("Utilisation Module View Access", "Expense Item", "view_access", 0),
 		("Utilisation Module View Access", "Expense Item Child Table", "view_access", 0),
 		("Utilisation Module View Access", "Utilisation Record", "view_access", 0),
