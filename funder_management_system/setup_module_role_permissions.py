@@ -45,6 +45,8 @@ PERMISSION_SETS = {
 		"select": 1,
 	},
 	"select_only": {"select": 1},
+	# Added to a rule that another entry creates: replace a cancelled record with a corrected copy.
+	"amend_only": {"amend": 1},
 	"report_only": {"report": 1},
 	"perm_level_1": {"read": 1, "write": 1},
 	"read_only": {"read": 1},
@@ -199,6 +201,7 @@ def setup_utilisation_module_roles():
 	# format: (role, doctype, permissions, permission level)
 	role_doctypes_permissions_level_mapping = [
 		("Utilisation Module Full Access", "Expense Item", "full_access", 0),
+		("Utilisation Module Full Access", "Expense Item", "amend_only", 0),
 		("Utilisation Module Full Access", "Expense Item Child Table", "full_access", 0),
 		("Utilisation Module Full Access", "Utilisation Record", "full_access", 0),
 		("Utilisation Module Full Access", "Financial Year", "select_only", 0),

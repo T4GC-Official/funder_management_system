@@ -9,13 +9,13 @@
  "field_order": [
   "section_break_eiti",
   "urn",
+  "child_table_value_updated",
   "section_break_zfhi",
   "donor",
   "column_break_nzwq",
   "grant_agreement",
   "column_break_vqil",
   "grant_tranche_name",
-  "column_break_mmtl",
   "section_break_pacm",
   "expense_date",
   "column_break_wytb",
@@ -36,26 +36,84 @@
   "receipt",
   "column_break_khcu",
   "notes",
-  "column_break_oejh",
-  "child_table_value_updated",
-  "column_break_cffu",
+  "entry_actions_section",
+  "entry_hint",
+  "clear_expense",
   "create_expense_record",
-  "balance_section",
-  "grant_table_view_section",
-  "budget_info_column",
-  "budget_table_view_section",
   "section_break_ppmd",
+  "expense_list",
   "utilisation_child_table",
   "grand_total",
-  "section_break_yriv",
+  "balance_section",
+  "tranche_balance",
+  "budget_line_balance",
   "expense_status_help"
  ],
  "fields": [
   {
+   "fieldname": "section_break_eiti",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "urn",
+   "fieldtype": "Data",
+   "label": "Utilisation Record Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "child_table_value_updated",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "child table value updated",
+   "read_only": 1
+  },
+  {
+   "description": "Stays selected while you add expenses",
+   "fieldname": "section_break_zfhi",
+   "fieldtype": "Section Break",
+   "label": "Funding source"
+  },
+  {
+   "fieldname": "donor",
+   "fieldtype": "Select",
+   "label": "Donor",
+   "print_hide": 1
+  },
+  {
+   "fieldname": "column_break_nzwq",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "grant_agreement",
    "fieldtype": "Link",
-   "label": "Grant Agreement",
+   "label": "Grant agreement",
    "options": "Grant Agreement",
+   "print_hide": 1
+  },
+  {
+   "fieldname": "column_break_vqil",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Nothing is picked for you. Pending tranches are labelled.",
+   "fieldname": "grant_tranche_name",
+   "fieldtype": "Select",
+   "label": "Tranche",
+   "print_hide": 1
+  },
+  {
+   "description": "* Required",
+   "fieldname": "section_break_pacm",
+   "fieldtype": "Section Break",
+   "label": "Expense"
+  },
+  {
+   "description": "Year and quarter are filled in from this date.",
+   "fieldname": "expense_date",
+   "fieldtype": "Date",
+   "label": "Expense date",
    "print_hide": 1
   },
   {
@@ -63,86 +121,14 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "column_break_txcb",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "expenditure",
-   "fieldtype": "Currency",
-   "label": "Amount",
-   "print_hide": 1
-  },
-  {
-   "fieldname": "create_expense_record",
-   "fieldtype": "Button",
-   "label": "Add Expense",
-   "max_height": "3 em",
-   "print_hide": 1
-  },
-  {
-   "fieldname": "section_break_ppmd",
-   "fieldtype": "Section Break"
-  },
-  {
-   "description": "Filled in from the expense date.",
    "fieldname": "financial_year",
    "fieldtype": "Select",
-   "label": "Financial Year",
+   "label": "Financial year",
    "print_hide": 1,
    "read_only": 1
   },
   {
-   "fieldname": "section_break_pacm",
-   "fieldtype": "Section Break",
-   "label": "Expense"
-  },
-  {
-   "fieldname": "section_break_plea",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "budget_info_section",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "budget_info_column",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_yriv",
-   "fieldtype": "Section Break"
-  },
-  {
-   "depends_on": "eval:doc.budget",
-   "fieldname": "budget_table_view_section",
-   "fieldtype": "Data",
-   "label": "Budget Info"
-  },
-  {
-   "fieldname": "column_break_oejh",
-   "fieldtype": "Column Break",
-   "hidden": 1
-  },
-  {
-   "depends_on": "eval:doc.grant_agreement",
-   "fieldname": "grant_table_view_section",
-   "fieldtype": "Data",
-   "label": "Grant Info"
-  },
-  {
-   "fieldname": "column_break_imsc",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_cxll",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_eaex",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_yrjw",
+   "fieldname": "column_break_txcb",
    "fieldtype": "Column Break"
   },
   {
@@ -154,99 +140,111 @@
    "read_only": 1
   },
   {
-   "fieldname": "column_break_cffu",
-   "fieldtype": "Column Break",
-   "label": "&nbsp;"
-  },
-  {
-   "fieldname": "donor",
-   "fieldtype": "Select",
-   "label": "Donor",
-   "print_hide": 1
+   "fieldname": "column_break_yrjw",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "budget",
    "fieldtype": "Select",
-   "label": "Budget Plan",
+   "label": "Budget plan",
    "print_hide": 1
   },
   {
-   "description": "Only lines of this budget plan.",
-   "fieldname": "budget_sub_category",
-   "fieldtype": "Select",
-   "label": "Budget Sub Category",
-   "print_hide": 1
+   "fieldname": "budget_info_section",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "budget_category",
    "fieldtype": "Select",
-   "label": "Budget Category",
+   "label": "Category",
    "print_hide": 1
   },
   {
-   "fieldname": "utilisation_child_table",
-   "fieldtype": "Table",
-   "label": "Expense Item",
-   "options": "Expense Item Child Table"
+   "fieldname": "column_break_imsc",
+   "fieldtype": "Column Break"
   },
   {
-   "fieldname": "grant_tranche_name",
+   "description": "Only lines in this budget plan.",
+   "fieldname": "budget_sub_category",
    "fieldtype": "Select",
-   "label": "Tranche",
+   "label": "Sub-category",
    "print_hide": 1
   },
   {
-   "default": "0",
-   "fieldname": "child_table_value_updated",
-   "fieldtype": "Check",
-   "hidden": 1,
-   "label": "child table value updated",
-   "read_only": 1
-  },
-  {
-   "fieldname": "urn",
-   "fieldtype": "Data",
-   "label": "Utilisation Record Name",
-   "reqd": 1,
-   "unique": 1
-  },
-  {
-   "fieldname": "section_break_zfhi",
-   "fieldtype": "Section Break",
-   "label": "Funding Source"
-  },
-  {
-   "fieldname": "column_break_nzwq",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_vqil",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_mmtl",
+   "fieldname": "column_break_cxll",
    "fieldtype": "Column Break"
   },
   {
    "fieldname": "expense_title",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Expense Title",
+   "label": "Expense title",
    "print_hide": 1
   },
   {
-   "fieldname": "expense_date",
-   "fieldtype": "Date",
-   "label": "Expense Date",
+   "fieldname": "column_break_eaex",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expenditure",
+   "fieldtype": "Currency",
+   "label": "Amount",
    "print_hide": 1
   },
   {
-   "fieldname": "section_break_eiti",
+   "fieldname": "section_break_plea",
    "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "receipt",
+   "fieldtype": "Attach",
+   "label": "Receipt or bill"
   },
   {
    "fieldname": "column_break_khcu",
    "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes",
+   "placeholder": "Optional"
+  },
+  {
+   "fieldname": "entry_actions_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "entry_hint",
+   "fieldtype": "HTML",
+   "options": "<span class=\"fms-ur-enter-hint\">Press Enter to add</span>",
+   "print_hide": 1
+  },
+  {
+   "fieldname": "clear_expense",
+   "fieldtype": "Button",
+   "label": "Clear",
+   "print_hide": 1
+  },
+  {
+   "fieldname": "create_expense_record",
+   "fieldtype": "Button",
+   "label": "Add expense",
+   "print_hide": 1
+  },
+  {
+   "fieldname": "section_break_ppmd",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "expense_list",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "utilisation_child_table",
+   "fieldtype": "Table",
+   "label": "Expense Item",
+   "options": "Expense Item Child Table"
   },
   {
    "fieldname": "grand_total",
@@ -256,30 +254,28 @@
    "read_only": 1
   },
   {
-   "fieldname": "receipt",
-   "fieldtype": "Attach",
-   "label": "Receipt or Bill"
-  },
-  {
-   "fieldname": "notes",
-   "fieldtype": "Small Text",
-   "label": "Notes"
-  },
-  {
    "fieldname": "balance_section",
-   "fieldtype": "Section Break",
-   "label": "Balances"
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "tranche_balance",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "budget_line_balance",
+   "fieldtype": "HTML"
   },
   {
    "fieldname": "expense_status_help",
    "fieldtype": "HTML",
-   "options": "\n<b>Expense States and\u00a0 Meaning</b> \n<br>\n1. New - Any newly added expense but still not submitted will be in new state.<br>\n2. Submit - The final state for expense records is called submitted. You can restrict which roles can submit an expense.\u00a0<br>\n3. Cancelled - Any submitted expense which now stands cancelled. <br>\n<b>Note </b>- As a best practice, expense records should not be changed once submitted.\u00a0 Incase you want to make a change to a submitted expense record, you can first cancel them and then create a new record."
+   "options": "<div class=\"fms-ur-card fms-ur-statuses\">\n<div class=\"fms-ur-card-title\">What the statuses mean</div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot yellow\">Not submitted</span></span><span>Added to the list. Submitted when you save.</span></div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot green\">Submitted</span></span><span>Counted against the tranche and the budget.</span></div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot gray\">Cancelled</span></span><span>No longer counted. Amend it to record it again, corrected.</span></div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot blue\">Amended</span></span><span>Submitted in place of a cancelled expense. Counted like a submitted one.</span></div>\n</div>",
+   "print_hide": 1
   }
  ],
  "force_re_route_to_default_view": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-27 18:00:00.000000",
+ "modified": "2026-12-30 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Utilisation Module",
  "name": "Utilisation Record",

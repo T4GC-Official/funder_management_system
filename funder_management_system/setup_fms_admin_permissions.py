@@ -218,6 +218,7 @@ def setup_utilisation_module_roles():
 				"delete": 1,
 				"submit": 1,
 				"cancel": 1,
+				"amend": 1,
 				"import": 1,
 				"export": 1,
 				"share": 1,

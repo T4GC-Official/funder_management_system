@@ -1,0 +1,841 @@
+/*
+ * Utilisation Record form: the entry cards and the list of expenses on the left, the balances
+ * on the right. Frappe loads this file with the form. Every rule starts from the page of this
+ * form, so nothing else in the desk changes.
+ *
+ * The sections stay where Frappe builds them. They are placed with a grid, by field name:
+ *   section_break_eiti                    the record name, until the record is saved
+ *   section_break_zfhi                    1 Funding source
+ *   section_break_pacm … entry_actions_section   2 Expense, four sections drawn as one card
+ *   section_break_ppmd                    Expenses in this record
+ *   balance_section                       the cards on the right
+ */
+
+[data-page-route="Utilisation Record"] {
+	--fms-ur-page: var(--subtle-accent);
+	--fms-ur-ink: var(--gray-900);
+	--fms-ur-on-ink: var(--neutral-white);
+	--fms-ur-pending: var(--amber-500);
+	--fms-ur-radius: 12px;
+	min-height: calc(100vh - var(--navbar-height));
+	background: var(--fms-ur-page);
+}
+
+[data-theme="dark"] [data-page-route="Utilisation Record"] {
+	--fms-ur-page: var(--bg-color);
+	--fms-ur-ink: var(--gray-50);
+	--fms-ur-on-ink: var(--gray-900);
+}
+
+[data-page-route="Utilisation Record"] .page-head,
+[data-page-route="Utilisation Record"] .form-footer .activity-title,
+[data-page-route="Utilisation Record"] .form-footer .activity-title .timeline-actions {
+	background: var(--fms-ur-page);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-chip {
+	align-self: center;
+	margin-left: 8px;
+}
+
+/* ---------- The two columns ---------- */
+
+/* The layout follows the width of the form, not of the window: the sidebar can be closed. */
+[data-page-route="Utilisation Record"] .form-layout {
+	container: fms-ur / inline-size;
+}
+
+/* The last row takes up what the right column is taller by, so the cards on the left are not
+   stretched. */
+[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) clamp(300px, 34%, 400px);
+	grid-template-rows: repeat(12, auto) 1fr;
+	column-gap: 24px;
+	align-items: start;
+	background: none;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+[data-page-route="Utilisation Record"] .form-page > * {
+	grid-column: 1;
+	min-width: 0;
+}
+
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] {
+	grid-column: 2;
+	grid-row: 1 / 14;
+}
+
+/* ---------- Cards ---------- */
+
+[data-page-route="Utilisation Record"] .form-page > .form-section {
+	position: relative;
+	margin: 0 0 16px;
+	padding: 20px 12px 4px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-ur-radius);
+}
+
+[data-page-route="Utilisation Record"] .form-page > .form-section > .section-body {
+	margin-top: 0;
+}
+
+[data-page-route="Utilisation Record"] .form-page > .form-section .form-column {
+	padding: 0 8px;
+}
+
+/* "2 Expense" is four sections: one card. */
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_pacm"] {
+	margin-bottom: 0;
+	padding-bottom: 0;
+	border-bottom: 0;
+	border-radius: var(--fms-ur-radius) var(--fms-ur-radius) 0 0;
+}
+
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="budget_info_section"],
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_plea"] {
+	margin-bottom: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	border-top: 0;
+	border-bottom: 0;
+	border-radius: 0;
+}
+
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="entry_actions_section"] {
+	padding-top: 0;
+	padding-bottom: 20px;
+	border-top: 0;
+	border-radius: 0 0 var(--fms-ur-radius) var(--fms-ur-radius);
+}
+
+/* The right column holds cards of its own. */
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] {
+	margin: 0;
+	padding: 0;
+	background: none;
+	border: 0;
+}
+
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] .form-column,
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] .form-column {
+	padding: 0;
+}
+
+[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] {
+	padding: 0;
+	overflow: hidden;
+}
+
+/* The list below is drawn from the table, and its footer shows the totals. */
+[data-page-route="Utilisation Record"] .frappe-control[data-fieldname="utilisation_child_table"],
+[data-page-route="Utilisation Record"] .frappe-control[data-fieldname="grand_total"] {
+	display: none;
+}
+
+/* ---------- Card heads ---------- */
+
+[data-page-route="Utilisation Record"] .form-page > .form-section > .section-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	margin: 0 0 16px;
+	padding: 0 8px;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 22px;
+	color: var(--heading-color);
+	cursor: default;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="section_break_zfhi"] > .section-head::before,
+[data-page-route="Utilisation Record"] [data-fieldname="section_break_pacm"] > .section-head::before {
+	content: "1";
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	font-size: 12px;
+	color: var(--fms-ur-on-ink);
+	background: var(--fms-ur-ink);
+	border-radius: 50%;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="section_break_pacm"] > .section-head::before {
+	content: "2";
+}
+
+/* The note of a card sits to the right of its title. */
+[data-page-route="Utilisation Record"] .form-page > .form-section > .form-section-description {
+	position: absolute;
+	top: 23px;
+	right: 20px;
+	flex: none;
+	width: auto;
+	max-width: 60%;
+	margin: 0;
+	padding: 0;
+	font-size: 12px;
+	text-align: right;
+	color: var(--text-muted);
+}
+
+/* ---------- Entry fields ---------- */
+
+/* An expense needs these. They are not mandatory fields of the record: they are emptied when
+   it is saved, so the mark is shown here and "Add expense" checks them. */
+[data-page-route="Utilisation Record"] [data-fieldname="donor"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="grant_agreement"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="grant_tranche_name"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="expense_date"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="budget"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="budget_category"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="budget_sub_category"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="expense_title"] .control-label::after,
+[data-page-route="Utilisation Record"] [data-fieldname="expenditure"] .control-label::after {
+	content: " *";
+	color: var(--red-600);
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="receipt"] .btn-attach {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	justify-content: flex-start;
+	height: var(--input-height);
+	padding: 0 10px;
+	font-weight: 400;
+	color: var(--text-light);
+	background: none;
+	border: 1px dashed var(--gray-400);
+	border-radius: var(--border-radius);
+	box-shadow: none;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="receipt"] .btn-attach .icon {
+	flex: none;
+	margin: 0;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="receipt"] .btn-attach:hover,
+[data-page-route="Utilisation Record"] [data-fieldname="receipt"] .btn-attach:focus-visible {
+	background: var(--subtle-accent);
+	border-color: var(--gray-600);
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="notes"] textarea.form-control {
+	height: var(--input-height);
+	min-height: var(--input-height);
+	padding-top: 4px;
+	padding-bottom: 4px;
+	resize: vertical;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"] .form-column > form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"] .frappe-control,
+[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"] .form-group {
+	margin: 0;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"] .clearfix,
+[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"] .help-box {
+	display: none;
+}
+
+[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"] .btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 12px;
+	font-size: 13px;
+	font-weight: 500;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-enter-hint {
+	margin-right: 4px;
+	font-size: 12px;
+	color: var(--gray-500);
+}
+
+/* ---------- Cards on the right ---------- */
+
+[data-page-route="Utilisation Record"] .fms-ur-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-bottom: 16px;
+	padding: 20px;
+	font-size: 13px;
+	color: var(--text-light);
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-ur-radius);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-card-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-card-title {
+	flex: 1;
+	min-width: 0;
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--heading-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-card-sub,
+[data-page-route="Utilisation Record"] .fms-ur-empty,
+[data-page-route="Utilisation Record"] .fms-ur-note {
+	margin: 0;
+	font-size: 12px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-card-sub,
+[data-page-route="Utilisation Record"] .fms-ur-empty {
+	color: var(--text-muted);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-left {
+	padding-top: 4px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-left-amount {
+	font-size: 26px;
+	font-weight: 600;
+	line-height: 1.25;
+	color: var(--heading-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-bar {
+	display: flex;
+	height: 8px;
+	overflow: hidden;
+	background: var(--border-color);
+	border-radius: 4px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-bar .is-used,
+[data-page-route="Utilisation Record"] .fms-ur-dot.is-used {
+	background: var(--fms-ur-ink);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-bar .is-pending,
+[data-page-route="Utilisation Record"] .fms-ur-dot.is-pending {
+	background: var(--fms-ur-pending);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-bar.is-over .is-pending {
+	background: var(--red-500);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-figure,
+[data-page-route="Utilisation Record"] .fms-ur-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-figure-amount {
+	margin-left: auto;
+	white-space: nowrap;
+	color: var(--text-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-figure.is-total,
+[data-page-route="Utilisation Record"] .fms-ur-option.is-current {
+	font-weight: 600;
+	color: var(--text-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-card hr {
+	width: 100%;
+	margin: 0;
+	border-top: 1px solid var(--border-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-status {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	font-size: 12px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-pill-cell {
+	flex: 0 0 104px;
+}
+
+/* ---------- Expenses in this record ---------- */
+
+[data-page-route="Utilisation Record"] .fms-ur-list-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 16px 20px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-filter {
+	padding: 3px 8px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--text-light);
+	background: var(--subtle-fg);
+	border: 0;
+	border-radius: 999px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-filter.is-on {
+	color: var(--fms-ur-on-ink);
+	background: var(--fms-ur-ink);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-list {
+	container: fms-ur-list / inline-size;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table-wrap {
+	overflow-x: auto;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table {
+	width: 100%;
+	min-width: 600px;
+	table-layout: fixed;
+	font-size: 13px;
+	border-collapse: collapse;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table th {
+	height: 36px;
+	padding: 0 6px;
+	font-size: 12px;
+	font-weight: 400;
+	text-align: left;
+	color: var(--text-muted);
+	background: var(--subtle-accent);
+	border-top: 1px solid var(--border-color);
+	border-bottom: 1px solid var(--border-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table td {
+	height: 44px;
+	padding: 6px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: middle;
+	color: var(--text-light);
+	border-bottom: 1px solid var(--border-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table th:first-child,
+[data-page-route="Utilisation Record"] .fms-ur-table td:first-child {
+	padding-left: 16px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table th:last-child,
+[data-page-route="Utilisation Record"] .fms-ur-table td:last-child {
+	padding-right: 16px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-col-date {
+	width: 104px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-col-line {
+	width: 172px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-col-tranche {
+	width: 88px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-col-amount {
+	width: 104px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-col-status {
+	width: 124px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-col-actions {
+	width: 80px;
+}
+
+/* Under the title instead of in a column of its own, on a narrow list. */
+[data-page-route="Utilisation Record"] .fms-ur-line-inline {
+	display: none;
+}
+
+@container fms-ur-list (max-width: 800px) {
+	[data-page-route="Utilisation Record"] .fms-ur-table .fms-ur-col-line,
+	[data-page-route="Utilisation Record"] .fms-ur-table .fms-ur-line {
+		display: none;
+	}
+
+	[data-page-route="Utilisation Record"] .fms-ur-line-inline {
+		display: block;
+	}
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table .fms-ur-amount {
+	text-align: right;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table td.fms-ur-amount {
+	color: var(--text-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-weight: 500;
+	color: var(--text-color);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-title > :first-child {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: inherit;
+}
+
+/* The title opens the preview of the expense, as a click anywhere on the row does. */
+[data-page-route="Utilisation Record"] .fms-ur-open {
+	padding: 0;
+	border: 0;
+	font: inherit;
+	white-space: nowrap;
+	text-align: left;
+	background: none;
+	cursor: pointer;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-open:hover,
+[data-page-route="Utilisation Record"] .fms-ur-open:focus-visible {
+	text-decoration: underline;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-row {
+	cursor: pointer;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-row:hover td {
+	background: var(--subtle-accent);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-receipt {
+	flex: none;
+	color: var(--text-muted);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-notes,
+[data-page-route="Utilisation Record"] .fms-ur-line-inline {
+	overflow: hidden;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	color: var(--text-muted);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-row.is-cancelled td,
+[data-page-route="Utilisation Record"] .fms-ur-row.is-cancelled .fms-ur-title {
+	color: var(--gray-500);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-row.is-cancelled .fms-ur-amount {
+	text-decoration: line-through;
+}
+
+/* The row that is back in the entry fields. */
+[data-page-route="Utilisation Record"] .fms-ur-row.is-edited td {
+	background: var(--subtle-accent);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-row.is-edited td:first-child {
+	box-shadow: inset 3px 0 0 var(--fms-ur-pending);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table td.fms-ur-actions {
+	overflow: visible;
+	text-align: right;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-actions .btn {
+	padding: 3px 4px;
+	color: var(--text-light);
+	background: none;
+	box-shadow: none;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-actions .btn:hover,
+[data-page-route="Utilisation Record"] .fms-ur-actions .btn:focus-visible {
+	background: var(--subtle-fg);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-table td.fms-ur-empty {
+	height: 72px;
+	text-align: center;
+	white-space: normal;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-list-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 24px;
+	padding: 14px 16px;
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-totals {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 20px;
+}
+
+[data-page-route="Utilisation Record"] .fms-ur-totals b {
+	margin-left: 6px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text-color);
+}
+
+/* ---------- Someone who can only read the record ---------- */
+
+/* Nothing can be added, so the entry cards and the balances of an entry are left out. */
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_zfhi"],
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_pacm"],
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="budget_info_section"],
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_plea"],
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"],
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="tranche_balance"],
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="budget_line_balance"] {
+	display: none;
+}
+
+/* ---------- A narrow form ---------- */
+
+/* One column: the entry cards, then the balances, then the list. */
+@container fms-ur (max-width: 940px) {
+	[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: none;
+	}
+
+	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] {
+		grid-column: 1;
+		grid-row: auto;
+		order: 1;
+	}
+
+	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] {
+		order: 2;
+	}
+
+	[data-page-route="Utilisation Record"] [data-fieldname="balance_section"] .form-column > form {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+		column-gap: 16px;
+		align-items: start;
+	}
+}
+
+@container fms-ur (max-width: 760px) {
+	[data-page-route="Utilisation Record"] .form-page > .form-section .form-column {
+		flex: 0 0 50%;
+		max-width: 50%;
+	}
+
+	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="entry_actions_section"] .form-column,
+	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] .form-column,
+	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] .form-column {
+		flex: 0 0 100%;
+		max-width: 100%;
+	}
+}
+
+@container fms-ur (max-width: 520px) {
+	[data-page-route="Utilisation Record"] .form-page > .form-section .form-column {
+		flex: 0 0 100%;
+		max-width: 100%;
+	}
+
+	[data-page-route="Utilisation Record"] .form-page > .form-section > .form-section-description {
+		position: static;
+		max-width: none;
+		margin: -10px 0 12px;
+		padding: 0 8px;
+		text-align: left;
+	}
+}
+
+/* The preview of one expense and the dialogs it leads to. They open outside the form, so
+   these rules are not tied to the page. */
+.fms-ur-preview .modal-header .title-section {
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.fms-ur-preview .modal-header .modal-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fms-ur-preview .modal-header .indicator-pill {
+	flex: none;
+}
+
+.fms-ur-preview .modal-footer {
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.fms-ur-preview .modal-footer .standard-actions {
+	margin-left: auto;
+}
+
+.fms-ur-preview .modal-footer .fms-ur-danger {
+	color: var(--red-600);
+}
+
+.fms-ur-preview .modal-footer button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.fms-ur-pv-top {
+	padding-bottom: 16px;
+	border-bottom: 1px solid var(--border-color);
+	margin-bottom: 16px;
+}
+
+.fms-ur-pv-amount {
+	font-size: 26px;
+	font-weight: 600;
+	line-height: 32px;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-color);
+}
+
+.fms-ur-pv-amount.is-cancelled {
+	text-decoration: line-through;
+	color: var(--gray-500);
+}
+
+.fms-ur-pv-caption,
+.fms-ur-pv-source {
+	margin-top: 4px;
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+.fms-ur-pv-source {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+
+.fms-ur-pv-source span {
+	overflow-wrap: anywhere;
+}
+
+.fms-ur-pv-source a,
+.fms-ur-pv-value a {
+	font-weight: 500;
+	text-decoration: underline;
+	color: var(--text-color);
+}
+
+.fms-ur-pv-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px 24px;
+}
+
+.fms-ur-pv-wide {
+	grid-column: 1 / -1;
+}
+
+.fms-ur-pv-label {
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+.fms-ur-pv-value {
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+	color: var(--text-color);
+}
+
+.fms-ur-pv-notice {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	margin-bottom: 16px;
+	font-size: 12px;
+	color: var(--text-color);
+	background: var(--subtle-fg);
+}
+
+.fms-ur-pv-notice.is-warning {
+	background: var(--bg-yellow);
+}
+
+.fms-ur-pv-notice .icon {
+	flex: none;
+	margin-top: 1px;
+}
+
+.fms-ur-preview textarea.form-control {
+	height: 72px;
+}
+
+.fms-ur-pv-subject {
+	margin-bottom: 8px;
+}
+
+@media (max-width: 480px) {
+	.fms-ur-pv-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

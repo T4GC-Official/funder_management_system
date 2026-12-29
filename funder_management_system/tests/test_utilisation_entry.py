@@ -20,9 +20,12 @@ from funder_management_system.tests.test_logic_fixes import (
 	make_budget_plan,
 	make_category,
 	make_fy,
+	tranche_expenditure,
+	ur_rows,
 	utilisation_doc,
 )
 from funder_management_system.utilisation_module.doctype.expense_item.expense_item import (
+	amend_expense_item,
 	create_utilisation_entries,
 )
 from funder_management_system.utilisation_module.doctype.utilisation_record.utilisation_record import (
@@ -356,3 +359,119 @@ class TestCreatingExpensesIsLight(IntegrationTestCase):
 			self.assertTrue(check_if_child_table_is_updated(ur.name))
 			self.assertFalse(check_if_child_table_is_updated(ur.name))
 		self.assertEqual(len(saves), 6)
+
+
+def user_with_role(role):
+	"""A new user who holds one FMS role."""
+	user = frappe.get_doc(
+		{
+			"doctype": "User",
+			"email": f"fms-{frappe.generate_hash(length=8).lower()}@example.com",
+			"first_name": role,
+			"send_welcome_email": 0,
+		}
+	).insert(ignore_permissions=True)
+	user.add_roles(role)
+	return user.name
+
+
+class TestAmendingAnExpense(IntegrationTestCase):
+	"""The Utilisation Record corrects an expense in one step: cancel it, copy it, submit the copy."""
+
+	def assert_untouched(self, fx, urn, expense_item):
+		self.assertEqual(frappe.db.get_value("Expense Item", expense_item, "docstatus"), 1)
+		self.assertEqual(expense_items(urn), [expense_item])
+		(row,) = ur_rows(urn)
+		self.assertEqual(row.expenditure_record_name, expense_item)
+		self.assertEqual(row.utilisation_status, "Submitted")
+		self.assertEqual(row.utilised_amount, 100)
+		self.assertEqual(frappe.db.get_value("Utilisation Record", urn, "grand_total"), 100)
+		self.assertEqual(tranche_expenditure(fx.grant.name), 100)
+
+	def test_55_a_corrected_copy_takes_the_place_of_the_expense(self):
+		fx = MoneyFixture()
+		urn = fx.utilise([("Rent", 100), ("Travel", 40)])
+		rent, travel = expense_items(urn)
+
+		corrected = amend_expense_item(
+			rent,
+			{
+				"utilised_amount": 60,
+				"expense_title": "Rent, corrected",
+				"notes": "The first amount was wrong",
+				# Where the expense is booked is not part of a correction.
+				"grant_agreement_tranche": "Tranche-2",
+				"urn": "Another Record",
+			},
+		)
+		item = frappe.get_doc("Expense Item", corrected)
+		self.assertEqual(item.docstatus, 1)
+		self.assertEqual(item.amended_from, rent)
+		self.assertEqual(item.utilised_amount, 60)
+		self.assertEqual(item.expense_title, "Rent, corrected")
+		self.assertEqual(item.notes, "The first amount was wrong")
+		self.assertEqual(item.grant_agreement_tranche, "Tranche-1")
+		self.assertEqual(item.urn, urn)
+		self.assertEqual(frappe.db.get_value("Expense Item", rent, "docstatus"), 2)
+
+		rows = {row.expenditure_record_name: row for row in ur_rows(urn)}
+		self.assertEqual(set(rows), {corrected, travel})
+		self.assertEqual(rows[corrected].utilisation_status, "Amended")
+		self.assertEqual(rows[corrected].utilised_amount, 60)
+		self.assertEqual(frappe.db.get_value("Utilisation Record", urn, "grand_total"), 100)
+		self.assertEqual(tranche_expenditure(fx.grant.name), 100)
+
+		# The copy can be corrected again, and a cancelled expense is amended as it is. The
+		# browser sends the changes as JSON text.
+		again = amend_expense_item(corrected, {"utilised_amount": 70})
+		frappe.get_doc("Expense Item", travel).cancel()
+		travel_again = amend_expense_item(travel, '{"utilised_amount": 30}')
+
+		rows = {row.expenditure_record_name: row for row in ur_rows(urn)}
+		self.assertEqual(set(rows), {again, travel_again})
+		self.assertEqual({row.utilisation_status for row in rows.values()}, {"Amended"})
+		self.assertEqual(frappe.db.get_value("Utilisation Record", urn, "grand_total"), 100)
+		self.assertEqual(tranche_expenditure(fx.grant.name), 100)
+
+		# An expense that has its corrected copy is not amended a second time.
+		with self.assertRaises(frappe.ValidationError) as refusal:
+			amend_expense_item(rent, {"utilised_amount": 1})
+		self.assertIn(corrected, str(refusal.exception))
+
+	def test_56_a_refused_correction_leaves_the_expense_as_it_was(self):
+		fx = MoneyFixture()
+		urn = fx.utilise([("Rent", 100)])
+		(rent,) = expense_items(urn)
+
+		refused = [
+			{"expense_date": f"{fx.start_year + 1}-04-02"},  # another year than the budget plan
+			{"utilised_amount": 0},
+			{"expense_title": " "},
+		]
+		for changes in refused:
+			with self.subTest(changes=changes):
+				with self.assertRaises(frappe.ValidationError):
+					amend_expense_item(rent, changes)
+				self.assert_untouched(fx, urn, rent)
+
+	def test_57_amending_needs_the_amend_right(self):
+		fx = MoneyFixture()
+		urn = fx.utilise([("Rent", 100)])
+		(rent,) = expense_items(urn)
+		viewer = user_with_role("Utilisation Module View Access")
+		recorder = user_with_role("Utilisation Module Full Access")
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		frappe.set_user(viewer)
+		with self.assertRaises(frappe.PermissionError):
+			amend_expense_item(rent, {"utilised_amount": 60})
+		frappe.set_user("Administrator")
+		self.assert_untouched(fx, urn, rent)
+
+		frappe.set_user(recorder)
+		corrected = amend_expense_item(rent, {"utilised_amount": 60})
+		frappe.set_user("Administrator")
+		(row,) = ur_rows(urn)
+		self.assertEqual(row.expenditure_record_name, corrected)
+		self.assertEqual(row.utilisation_status, "Amended")
+		self.assertEqual(tranche_expenditure(fx.grant.name), 60)

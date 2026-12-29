@@ -216,6 +216,59 @@ def create_utilisation_entries(document_name: str):
 	}
 
 
+# What a correction may change. The donor, grant, tranche, budget plan and budget line stay as
+# booked: an expense is moved by cancelling it and recording a new one.
+AMENDABLE_FIELDS = ("expense_title", "expense_date", "utilised_amount", "receipt", "notes")
+
+
+@frappe.whitelist(methods=["POST"])
+def amend_expense_item(expense_item: str, changes: str | dict | None = None):
+	"""Replace an Expense Item with a corrected copy, and return the name of the copy.
+
+	A submitted Expense Item is cancelled first; a cancelled one is amended as it is. All of
+	it is one unit: when the corrected copy is refused, the original is left as it was, so
+	there is never a cancelled expense without its replacement, nor a draft copy that blocks
+	the next amendment.
+
+	The caller needs what the Expense Item form asks for: the amend right, the cancel right
+	for a submitted expense, and the create and submit rights for the copy.
+	"""
+	source = frappe.get_doc("Expense Item", expense_item)
+	source.check_permission("amend")
+
+	if source.docstatus == 0:
+		frappe.throw(_("A draft expense is not amended. Submit it, or change it as it is."))
+
+	replaced_by = frappe.db.get_value("Expense Item", {"amended_from": source.name}, "name")
+	if replaced_by:
+		frappe.throw(
+			_("This expense was already amended as {0}.").format(frappe.bold(escape_html(replaced_by))),
+			title=_("Already Amended"),
+		)
+
+	changes = frappe.parse_json(changes) or {}
+	save_point = "amend_expense_item"
+	frappe.db.savepoint(save_point)
+	try:
+		if source.docstatus == 1:
+			source.cancel()
+
+		amended = frappe.copy_doc(source)
+		amended.docstatus = 0
+		amended.amended_from = source.name
+		for fieldname in AMENDABLE_FIELDS:
+			if fieldname in changes:
+				amended.set(fieldname, changes[fieldname])
+		amended.insert()
+		amended.submit()
+	except Exception:
+		frappe.db.rollback(save_point=save_point)
+		raise
+
+	logger.info(f"{frappe.session.user} amended expense item {source.name} as {amended.name}")
+	return amended.name
+
+
 def get_expense_detail_errors(doc):
 	"""Reasons why an expense's own details cannot be recorded, as a list of messages.
 
