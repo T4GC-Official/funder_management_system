@@ -503,6 +503,14 @@ def add_field(doctype, fieldname, **properties):
 	create_custom_field(
 		doctype, {"fieldname": fieldname, "label": fieldname, "fieldtype": "Data", **properties}
 	)
+	forget_defaults(doctype)
+
+
+def forget_defaults(doctype):
+	"""Frappe keeps the defaults of a doctype for as long as a process runs, and clearing the
+	cache of the doctype leaves them. A request starts without them; a run of tests does not,
+	so a field added here would miss its default if an earlier test had made such a document."""
+	frappe.local.new_doc_templates.pop(doctype, None)
 
 
 def remove_added_fields():
@@ -518,6 +526,7 @@ def remove_added_fields():
 		for column in set(frappe.db.get_table_columns(doctype)).intersection(fieldnames):
 			frappe.db.sql_ddl(f"alter table `tab{doctype}` drop column `{column}`")
 		frappe.clear_cache(doctype=doctype)
+		forget_defaults(doctype)
 	# The fields were committed when their columns were made, so taking them away is too.
 	frappe.db.commit()  # nosemgrep
 
