@@ -9,6 +9,10 @@
  *   section_break_pacm … entry_actions_section   2 Expense, four sections drawn as one card
  *   section_break_ppmd                    Expenses in this record
  *   balance_section                       the cards on the right
+ *   more_details_section                  empty; a field added at the end lands here
+ *
+ * Fields added through Customize Form keep the design: a field joins the card of its section, a
+ * new section is a card of its own, and with a Tab Break the two columns move into the tab.
  */
 
 [data-page-route="Utilisation Record"] {
@@ -45,33 +49,57 @@
 	container: fms-ur / inline-size;
 }
 
-/* The last row takes up what the right column is taller by, so the cards on the left are not
-   stretched. */
-[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page {
+/* The sections sit in the page of the form or, once the form has a Tab Break, in a tab. The
+   columns are made where the cards on the right are. A tab that is not open stays hidden.
+
+   The rows are more than a form will have sections, so added sections find a row. The last row
+   takes up what the right column is taller by, so the cards on the left are not stretched. */
+[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page,
+[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page > .tab-content > .tab-pane.active:has(> [data-fieldname="balance_section"]) {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) clamp(300px, 34%, 400px);
-	grid-template-rows: repeat(12, auto) 1fr;
+	grid-template-rows: repeat(30, auto) 1fr;
 	column-gap: 24px;
 	align-items: start;
+}
+
+[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page {
 	background: none;
 	border: 0;
 	border-radius: 0;
 	box-shadow: none;
 }
 
-[data-page-route="Utilisation Record"] .form-page > * {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > * {
 	grid-column: 1;
 	min-width: 0;
 }
 
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="balance_section"] {
 	grid-column: 2;
-	grid-row: 1 / 14;
+	grid-row: 1 / -1;
+}
+
+/* With tabs, the list of tabs and the open tab take the whole width. */
+[data-page-route="Utilisation Record"] .form-page > .form-tabs-list,
+[data-page-route="Utilisation Record"] .form-page > .form-tab-content {
+	grid-column: 1 / -1;
+}
+
+[data-page-route="Utilisation Record"] .form-page > .form-tabs-list {
+	margin-bottom: 16px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-ur-radius);
+}
+
+/* Frappe hides the other tabs when only one has something to show. Then there is no list. */
+[data-page-route="Utilisation Record"] .form-page > .form-tabs-list:not(:has(.nav-item:not(.hide))) {
+	display: none;
 }
 
 /* ---------- Cards ---------- */
 
-[data-page-route="Utilisation Record"] .form-page > .form-section {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section {
 	position: relative;
 	margin: 0 0 16px;
 	padding: 20px 12px 4px;
@@ -80,55 +108,74 @@
 	border-radius: var(--fms-ur-radius);
 }
 
-[data-page-route="Utilisation Record"] .form-page > .form-section > .section-body {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section > .section-body {
 	margin-top: 0;
 }
 
-[data-page-route="Utilisation Record"] .form-page > .form-section .form-column {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section .form-column {
 	padding: 0 8px;
 }
 
-/* "2 Expense" is four sections: one card. */
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_pacm"] {
-	margin-bottom: 0;
-	padding-bottom: 0;
-	border-bottom: 0;
-	border-radius: var(--fms-ur-radius) var(--fms-ur-radius) 0 0;
+/* Frappe takes the bottom line off the last section of a form. Here the last one is a card. */
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section.card-section.visible-section:last-child:not([data-fieldname="balance_section"]) {
+	border-bottom: 1px solid var(--border-color);
 }
 
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="budget_info_section"],
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_plea"] {
-	margin-bottom: 0;
-	padding-top: 0;
-	padding-bottom: 0;
-	border-top: 0;
-	border-bottom: 0;
-	border-radius: 0;
+/* "2 Expense" is four sections: one card. Two sections are joined only while they are next to
+   each other and both shown: a section added between them is a card of its own, and so are
+   the two it parts. */
+@supports selector(:has(+ *)) {
+	[data-page-route="Utilisation Record"] [data-fieldname="section_break_pacm"]:not(.empty-section, .hide-control):has(+ [data-fieldname="budget_info_section"]:not(.empty-section, .hide-control)),
+	[data-page-route="Utilisation Record"] [data-fieldname="budget_info_section"]:not(.empty-section, .hide-control):has(+ [data-fieldname="section_break_plea"]:not(.empty-section, .hide-control)),
+	[data-page-route="Utilisation Record"] [data-fieldname="section_break_plea"]:not(.empty-section, .hide-control):has(+ [data-fieldname="entry_actions_section"]:not(.empty-section, .hide-control)) {
+		margin-bottom: 0;
+		padding-bottom: 0;
+		border-bottom: 0;
+		border-bottom-right-radius: 0;
+		border-bottom-left-radius: 0;
+	}
+
+	[data-page-route="Utilisation Record"] [data-fieldname="section_break_pacm"]:not(.empty-section, .hide-control) + [data-fieldname="budget_info_section"]:not(.empty-section, .hide-control),
+	[data-page-route="Utilisation Record"] [data-fieldname="budget_info_section"]:not(.empty-section, .hide-control) + [data-fieldname="section_break_plea"]:not(.empty-section, .hide-control),
+	[data-page-route="Utilisation Record"] [data-fieldname="section_break_plea"]:not(.empty-section, .hide-control) + [data-fieldname="entry_actions_section"]:not(.empty-section, .hide-control) {
+		padding-top: 0;
+		border-top: 0;
+		border-top-left-radius: 0;
+		border-top-right-radius: 0;
+	}
 }
 
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="entry_actions_section"] {
-	padding-top: 0;
+/* The buttons close the card. */
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="entry_actions_section"] {
 	padding-bottom: 20px;
-	border-top: 0;
-	border-radius: 0 0 var(--fms-ur-radius) var(--fms-ur-radius);
 }
 
 /* The right column holds cards of its own. */
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="balance_section"] {
 	margin: 0;
 	padding: 0;
 	background: none;
 	border: 0;
 }
 
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] .form-column,
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] .form-column {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="balance_section"] .form-column,
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_ppmd"] .form-column {
 	padding: 0;
 }
 
-[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_ppmd"] {
 	padding: 0;
 	overflow: hidden;
+}
+
+/* A field added to the right column is a card of its own, as wide as the column. */
+[data-page-route="Utilisation Record"] [data-fieldname="balance_section"] .form-column > form > .frappe-control:not([data-fieldname="tranche_balance"], [data-fieldname="budget_line_balance"], [data-fieldname="expense_status_help"]) {
+	max-width: none;
+	margin-bottom: 16px;
+	padding: 16px 20px 4px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-ur-radius);
 }
 
 /* The list below is drawn from the table, and its footer shows the totals. */
@@ -139,7 +186,7 @@
 
 /* ---------- Card heads ---------- */
 
-[data-page-route="Utilisation Record"] .form-page > .form-section > .section-head {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section > .section-head {
 	display: flex;
 	align-items: center;
 	gap: 10px;
@@ -173,7 +220,7 @@
 }
 
 /* The note of a card sits to the right of its title. */
-[data-page-route="Utilisation Record"] .form-page > .form-section > .form-section-description {
+[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section > .form-section-description {
 	position: absolute;
 	top: 23px;
 	right: 20px;
@@ -637,33 +684,36 @@
 
 /* ---------- Someone who can only read the record ---------- */
 
-/* Nothing can be added, so the entry cards and the balances of an entry are left out. */
-.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_zfhi"],
-.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_pacm"],
-.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="budget_info_section"],
-.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_plea"],
-.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="entry_actions_section"],
+/* Nothing can be added, so the balances of an entry are left out. The form script hides the
+   entry fields; a card that holds an added field stays, with that field. */
 .fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="tranche_balance"],
-.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="budget_line_balance"] {
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="budget_line_balance"],
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_zfhi"] > .form-section-description,
+.fms-ur-view-only[data-page-route="Utilisation Record"] [data-fieldname="section_break_pacm"] > .form-section-description {
 	display: none;
 }
 
 /* ---------- A narrow form ---------- */
 
-/* One column: the entry cards, then the balances, then the list. */
+/* One column: the entry cards, then the balances, then the list, then what follows the list. */
 @container fms-ur (max-width: 940px) {
-	[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page {
+	[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page,
+	[data-page-route="Utilisation Record"] .std-form-layout > .form-layout > .form-page > .tab-content > .tab-pane.active:has(> [data-fieldname="balance_section"]) {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: none;
 	}
 
-	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] {
+	[data-page-route="Utilisation Record"] [data-fieldname="section_break_ppmd"] ~ .form-section {
+		order: 3;
+	}
+
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="balance_section"] {
 		grid-column: 1;
 		grid-row: auto;
 		order: 1;
 	}
 
-	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] {
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_ppmd"] {
 		order: 2;
 	}
 
@@ -676,26 +726,26 @@
 }
 
 @container fms-ur (max-width: 760px) {
-	[data-page-route="Utilisation Record"] .form-page > .form-section .form-column {
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section .form-column {
 		flex: 0 0 50%;
 		max-width: 50%;
 	}
 
-	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="entry_actions_section"] .form-column,
-	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="section_break_ppmd"] .form-column,
-	[data-page-route="Utilisation Record"] .form-page > [data-fieldname="balance_section"] .form-column {
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="entry_actions_section"] .form-column,
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_ppmd"] .form-column,
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > [data-fieldname="balance_section"] .form-column {
 		flex: 0 0 100%;
 		max-width: 100%;
 	}
 }
 
 @container fms-ur (max-width: 520px) {
-	[data-page-route="Utilisation Record"] .form-page > .form-section .form-column {
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section .form-column {
 		flex: 0 0 100%;
 		max-width: 100%;
 	}
 
-	[data-page-route="Utilisation Record"] .form-page > .form-section > .form-section-description {
+	[data-page-route="Utilisation Record"] :is(.form-page, .tab-pane) > .form-section > .form-section-description {
 		position: static;
 		max-width: none;
 		margin: -10px 0 12px;

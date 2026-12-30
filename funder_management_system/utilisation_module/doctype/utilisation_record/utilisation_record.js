@@ -23,6 +23,7 @@ frappe.ui.form.on("Utilisation Record", {
         // Once the record is saved its name is the page title.
         frm.toggle_display("urn", frm.is_new());
         $(frm.wrapper).toggleClass("fms-ur-view-only", !canEdit(frm));
+        hideEntryFromReaders(frm);
 
         if (!frm.doc.__islocal) {
             frm.add_custom_button(__("View expense items"), () =>
@@ -282,6 +283,31 @@ const ENTRY_FIELDS = [
 const TYPED_FIELDS = ["budget_category", "budget_sub_category", "expense_title", "expenditure", "receipt", "notes"];
 
 const canEdit = frm => Boolean(frm.perm?.[0]?.write || (frm.is_new() && frm.perm?.[0]?.create));
+
+// Everything in the entry cards that belongs to adding an expense.
+const ENTRY_CARD_FIELDS = [
+    ...ENTRY_FIELDS, "financial_year", "quarters", "receipt", "notes",
+    "entry_hint", "clear_expense", "create_expense_record"
+];
+
+// Someone who can only read the record cannot add an expense, so the entry fields are left
+// out. They are hidden one by one and not with their cards: Frappe drops a card with nothing
+// to show, and a card that holds a field added through Customize Form stays, with that field.
+// A field the site has hidden itself is never shown again from here.
+function hideEntryFromReaders(frm) {
+    const reader = !canEdit(frm);
+    ENTRY_CARD_FIELDS.forEach(fieldname => {
+        const df = frm.fields_dict[fieldname]?.df;
+        if (!df) return;
+        if (reader && !df.hidden) {
+            df.fms_hidden_for_reader = 1;
+            frm.set_df_property(fieldname, "hidden", 1);
+        } else if (!reader && df.fms_hidden_for_reader) {
+            df.fms_hidden_for_reader = 0;
+            frm.set_df_property(fieldname, "hidden", 0);
+        }
+    });
+}
 
 // Returns { field, message } for the first thing wrong with the typed expense, or null.
 function getEntryProblem(frm) {

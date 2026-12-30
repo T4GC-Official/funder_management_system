@@ -47,7 +47,8 @@
   "balance_section",
   "tranche_balance",
   "budget_line_balance",
-  "expense_status_help"
+  "expense_status_help",
+  "more_details_section"
  ],
  "fields": [
   {
@@ -270,12 +271,17 @@
    "fieldtype": "HTML",
    "options": "<div class=\"fms-ur-card fms-ur-statuses\">\n<div class=\"fms-ur-card-title\">What the statuses mean</div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot yellow\">Not submitted</span></span><span>Added to the list. Submitted when you save.</span></div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot green\">Submitted</span></span><span>Counted against the tranche and the budget.</span></div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot gray\">Cancelled</span></span><span>No longer counted. Amend it to record it again, corrected.</span></div>\n<div class=\"fms-ur-status\"><span class=\"fms-ur-pill-cell\"><span class=\"indicator-pill no-indicator-dot blue\">Amended</span></span><span>Submitted in place of a cancelled expense. Counted like a submitted one.</span></div>\n</div>",
    "print_hide": 1
+  },
+  {
+   "fieldname": "more_details_section",
+   "fieldtype": "Section Break",
+   "label": "More details"
   }
  ],
  "force_re_route_to_default_view": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-30 11:00:00.000000",
+ "modified": "2026-12-30 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Utilisation Module",
  "name": "Utilisation Record",

@@ -475,3 +475,14 @@ class TestAmendingAnExpense(IntegrationTestCase):
 		self.assertEqual(row.expenditure_record_name, corrected)
 		self.assertEqual(row.utilisation_status, "Amended")
 		self.assertEqual(tranche_expenditure(fx.grant.name), 60)
+
+
+class TestTheFormTakesAddedFields(IntegrationTestCase):
+	def test_58_a_field_added_at_the_end_gets_a_section_of_its_own(self):
+		"""Customize Form puts a new field after the last one. The last one must not be in the
+		column of the balances, where an added field has no card to sit in."""
+		fields = frappe.get_doc("DocType", "Utilisation Record").fields
+		balances = next(field.idx for field in fields if field.fieldname == "expense_status_help")
+
+		self.assertEqual(fields[-1].fieldtype, "Section Break")
+		self.assertGreater(fields[-1].idx, balances)
