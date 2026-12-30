@@ -24,10 +24,14 @@
     color: #343a40;
 }
 
+/* What the figure is made of, in the colour of text: green would read as "good". */
 .number-card .card-footer {
     font-size: 0.75rem;
-    color: #28a745;
+    color: var(--text-muted);
     margin-top: 0.3rem;
+    padding: 0;
+    background: none;
+    border: 0;
 }
 
 .dashboard-chart-box {
@@ -60,3 +64,139 @@
 	text-align: center;
 }
 
+
+/* ---------- This dashboard only ---------- */
+
+/* The other dashboards use the same class names, so these rules start from this page. */
+
+/* Figures read from the left, under their name, in a card that does not move. */
+[data-page-route="donor-acquisition-ma"] .number-card {
+	padding: 20px;
+	text-align: left;
+	background-color: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	box-shadow: none;
+	transition: none;
+}
+
+[data-page-route="donor-acquisition-ma"] .number-card:hover {
+	transform: none;
+	box-shadow: none;
+}
+
+[data-page-route="donor-acquisition-ma"] .number-card .card-label,
+[data-page-route="donor-acquisition-ma"] .number-card .card-footer {
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+}
+
+[data-page-route="donor-acquisition-ma"] .number-card .card-value {
+	margin: 4px 0;
+	font-size: 28px;
+	line-height: 36px;
+	color: var(--heading-color);
+}
+
+/* Refresh is the quieter of the two buttons; Go to Leads is the one to notice. */
+[data-page-route="donor-acquisition-ma"] .btn-custom-refresh {
+	min-width: 0;
+	padding: 4px 8px;
+	font-weight: 400;
+	color: var(--text-color) !important;
+	background-color: var(--control-bg) !important;
+	box-shadow: none;
+}
+
+[data-page-route="donor-acquisition-ma"] .btn-custom-leads {
+	min-width: 0;
+	padding: 4px 8px;
+	box-shadow: none;
+}
+
+/* ---------- Lists of bars (drawn by public/js/fms_dashboard_page.js) ---------- */
+
+/* A list is as tall as its lines; a chart keeps the fixed height above. */
+.dashboard-chart-box.fms-bar-list-box {
+	height: 100%;
+	min-height: 0;
+	padding: 20px;
+	background-color: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	box-shadow: none;
+	--fms-bar: #257de0;
+}
+
+[data-theme="dark"] .dashboard-chart-box.fms-bar-list-box {
+	--fms-bar: #4c96ea;
+}
+
+.fms-bar-list-title {
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 22px;
+	color: var(--heading-color);
+}
+
+.fms-bar-list-subtitle,
+.fms-bar-list-note {
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+}
+
+.fms-bar-list,
+.fms-bar-list-none,
+.fms-bar-list-note {
+	margin-top: 12px;
+}
+
+.fms-bar-row {
+	display: grid;
+	grid-template-columns: minmax(96px, 26%) minmax(0, 1fr);
+	align-items: center;
+	gap: 12px;
+	margin: 0 -8px;
+	padding: 6px 8px;
+	font-size: 13px;
+	line-height: 20px;
+	color: var(--text-color);
+	border-radius: 8px;
+}
+
+a.fms-bar-row:hover,
+a.fms-bar-row:focus-visible {
+	color: var(--text-color);
+	text-decoration: none;
+	background: var(--subtle-fg);
+}
+
+.fms-bar-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fms-bar-area {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+/* The bar starts square at the baseline and ends rounded. A count of none is a hairline. */
+.fms-bar-fill {
+	flex: none;
+	min-width: 2px;
+	height: 14px;
+	background: var(--fms-bar);
+	border-radius: 0 4px 4px 0;
+}
+
+.fms-bar-value {
+	font-variant-numeric: tabular-nums;
+	font-weight: 500;
+	color: var(--heading-color);
+}

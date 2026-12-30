@@ -19,7 +19,7 @@ from funder_management_system.utilisation_module.doctype.expense_item.expense_it
 	create_utilisation_entries,
 	submit_record,
 )
-from funder_management_system.utils import get_financial_year_dates
+from funder_management_system.utils import get_current_financial_year, get_financial_year_dates
 
 EXTRA_TEST_RECORD_DEPENDENCIES = []
 IGNORE_TEST_RECORD_DEPENDENCIES = []
@@ -59,16 +59,23 @@ def make_org(name=None):
 	return org
 
 
-def make_lead(org, stage="New Lead", financial_year=None):
+def make_lead(org, stage="New Lead", financial_year=None, **extra):
+	"""A lead needs a financial year; one that is given none is for the current year."""
 	return frappe.get_doc(
 		{
 			"doctype": "Organisation Lead",
 			"organisation_id": org.name,
 			"lead_name": org.organisation_name,
 			"lead_stage": stage,
-			"financial_year_of_reachout": financial_year,
+			"financial_year_of_reachout": financial_year or current_fy(),
+			**extra,
 		}
 	).insert(ignore_permissions=True)
+
+
+def current_fy():
+	"""The current financial year, as a record that exists."""
+	return make_fy(int(get_current_financial_year()[:4]))
 
 
 def make_donor():
@@ -1186,7 +1193,8 @@ class TestReminders(IntegrationTestCase):
 		donor = make_donor()
 		donor.append("engagement_checklist_table", {"item": master.name, "item_frequency": frequency})
 		donor.save(ignore_permissions=True)
-		row = donor.engagement_checklist_table[0]
+		# A donor starts with the whole checklist, so the item added here is the last one.
+		row = donor.engagement_checklist_table[-1]
 		frappe.db.set_value("Engagement Checklist", row.name, "next_reminder_date", next_reminder_date)
 		return donor, row.name
 

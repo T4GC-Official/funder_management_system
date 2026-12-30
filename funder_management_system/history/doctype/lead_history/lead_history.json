@@ -18,7 +18,7 @@
    "fieldname": "date",
    "fieldtype": "Datetime",
    "in_list_view": 1,
-   "label": "Change Detected",
+   "label": "Changed On",
    "read_only": 1
   },
   {
@@ -45,7 +45,6 @@
   {
    "fieldname": "note",
    "fieldtype": "Text Editor",
-   "in_list_view": 1,
    "label": "Notes",
    "read_only": 1
   }
@@ -53,7 +52,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2025-03-03 20:00:03.050816",
+ "modified": "2026-12-30 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "History",
  "name": "Lead History",

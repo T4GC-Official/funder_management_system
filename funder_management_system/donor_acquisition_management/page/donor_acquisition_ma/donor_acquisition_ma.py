@@ -7,6 +7,11 @@ from funder_management_system.utils import normalize_financial_years
 
 dashboard_logger = frappe.logger("dashboard", allow_site=True, file_count=10)
 
+# The stages in the order a lead moves through them, then the two it can be closed as.
+PIPELINE = ("New Lead", "Warm Lead", "Hot Lead", "Confirmed Lead", "Cold Lead", "Dropped Lead")
+CONFIRMED_STAGES = ["Confirmed Lead"]
+CLOSED_STAGES = ["Cold Lead", "Dropped Lead"]
+
 
 @frappe.whitelist()
 @dashboard_method(DONOR_ACQUISITION_DASHBOARD)
@@ -45,7 +50,12 @@ def get_total_leads(financial_years: str | list | None = None):
 		dashboard_logger.error(f"[Total Leads] DB count failed: {frappe.get_traceback()}")
 		return {"value": 0, "label": _("Total Leads"), "fieldtype": "Int"}
 
-	return {"value": total_leads, "label": _("Total Leads"), "fieldtype": "Int"}
+	return {
+		"value": total_leads,
+		"label": _("Total Leads"),
+		"fieldtype": "Int",
+		"footer": reached_out_in(years) if total_leads else "",
+	}
 
 
 @frappe.whitelist()
@@ -58,10 +68,11 @@ def get_conversion_rate_by_fy(financial_years: str | list | None = None):
 		return percent_card_response(_("Conversion Rate"), 0)
 
 	total = count_leads(years)
-	confirmed = count_leads(years, ["Confirmed Lead"])
+	confirmed = count_leads(years, CONFIRMED_STAGES)
 
 	rate = (confirmed / total * 100) if total else 0
-	return percent_card_response(_("Conversion Rate"), rate)
+	footer = _("{0} of {1} leads are confirmed").format(confirmed, total) if total else ""
+	return percent_card_response(_("Conversion Rate"), rate, footer)
 
 
 @frappe.whitelist()
@@ -74,10 +85,11 @@ def get_churn_rate_fy(financial_years: str | list | None = None):
 		return percent_card_response(_("Churn Rate"), 0)
 
 	total = count_leads(years)
-	churned = count_leads(years, ["Cold Lead", "Dropped Lead"])
+	churned = count_leads(years, CLOSED_STAGES)
 
 	churn_rate = (churned / total * 100) if total else 0
-	return percent_card_response(_("Churn Rate"), churn_rate)
+	footer = _("{0} of {1} leads are cold or dropped").format(churned, total) if total else ""
+	return percent_card_response(_("Churn Rate"), churn_rate, footer)
 
 
 @frappe.whitelist()
@@ -94,12 +106,18 @@ def get_leads_by_category(financial_years: str | list | None = None):
 @frappe.whitelist()
 @dashboard_method(DONOR_ACQUISITION_DASHBOARD)
 def get_leads_by_lead_stages(financial_years: str | list | None = None):
-	"""Returns leads grouped by lead stage."""
-	return grouped_chart_response(
-		group_by="lead_stage",
-		years=normalize_financial_years(financial_years),
-		label=_("Leads by Lead Stages"),
-	)
+	"""Returns leads grouped by lead stage, in the order of the pipeline.
+
+	Every stage is listed, also one that no lead is in, so the list always reads the same way.
+	"""
+	years = normalize_financial_years(financial_years)
+	label = _("Leads by Lead Stages")
+	if not years:
+		return default_chart_response(label)
+
+	counts = dict.fromkeys(PIPELINE, 0)
+	counts.update(count_leads_by("lead_stage", years))
+	return chart_response(label, counts)
 
 
 @frappe.whitelist()
@@ -122,10 +140,8 @@ def get_leads_by_thematic_area(financial_years: str | list | None = None):
 		as_dict=True,
 	)
 
-	labels = [row["thematic_area"] for row in results]
-	datapoints = [row["count"] for row in results]
-
-	return {"labels": labels, "datasets": [{"name": _("Leads by Thematic Area"), "values": datapoints}]}
+	counts = {row["thematic_area"]: row["count"] for row in results}
+	return chart_response(_("Leads by Thematic Area"), largest_first(counts))
 
 
 @frappe.whitelist()
@@ -148,13 +164,8 @@ def get_leads_by_sources_of_connection(financial_years: str | list | None = None
 		as_dict=True,
 	)
 
-	labels = [row["source_of_connection"] for row in results]
-	datapoints = [row["count"] for row in results]
-
-	return {
-		"labels": labels,
-		"datasets": [{"name": _("Leads by Sources of Connection"), "values": datapoints}],
-	}
+	counts = {row["source_of_connection"]: row["count"] for row in results}
+	return chart_response(_("Leads by Sources of Connection"), largest_first(counts))
 
 
 # ---------- Helper Responses ---------- #
@@ -168,8 +179,14 @@ def count_leads(years, lead_stages=None):
 	return frappe.db.count("Organisation Lead", filters)
 
 
-def percent_card_response(label, value):
-	return {"label": label, "value": f"{value:.2f}", "fieldtype": "Percent"}
+def reached_out_in(years):
+	if len(years) == 1:
+		return _("Reached out to in {0}").format(years[0])
+	return _("Reached out to in {0} financial years").format(len(years))
+
+
+def percent_card_response(label, value, footer=""):
+	return {"label": label, "value": f"{value:.2f}", "fieldtype": "Percent", "footer": footer}
 
 
 def default_chart_response(name):
@@ -181,6 +198,11 @@ def grouped_chart_response(group_by, years, label):
 	if not years:
 		return default_chart_response(label)
 
+	return chart_response(label, largest_first(count_leads_by(group_by, years)))
+
+
+def count_leads_by(group_by, years):
+	"""Number of leads per value of one field. Leads with no value are counted under None."""
 	lead = frappe.qb.DocType("Organisation Lead")
 	results = (
 		frappe.qb.from_(lead)
@@ -190,10 +212,27 @@ def grouped_chart_response(group_by, years, label):
 		.run(as_dict=True)
 	)
 
-	# Leads that have no value yet are one group with a name, not a slice with a blank label.
 	counts = {}
 	for row in results:
-		value = row.value or _("Not Set")
+		value = row.value or None
 		counts[value] = counts.get(value, 0) + row["count"]
+	return counts
 
-	return {"labels": list(counts), "datasets": [{"name": label, "values": list(counts.values())}]}
+
+def largest_first(counts):
+	"""The groups with the most leads first; groups of the same size by name."""
+	return dict(sorted(counts.items(), key=lambda item: (-item[1], str(item[0] or ""))))
+
+
+def chart_response(label, counts):
+	"""A chart of one series.
+
+	`keys` holds the stored value behind each label, so the page can open the list of those
+	leads. Leads that have no value yet are one group with a name, not a blank label; their
+	key is None.
+	"""
+	return {
+		"labels": [key or _("Not Set") for key in counts],
+		"keys": list(counts),
+		"datasets": [{"name": label, "values": list(counts.values())}],
+	}
