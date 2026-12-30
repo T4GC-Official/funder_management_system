@@ -1025,6 +1025,7 @@ function expenseLine(frm, row, options) {
                 </div>
                 <div class="fms-ur-line-inline" title="${safe(line)}">${safe(line)}</div>
                 ${row.notes ? `<div class="fms-ur-notes" title="${safe(row.notes)}">${safe(row.notes)}</div>` : ""}
+                ${addedLine(row)}
             </td>
             <td class="fms-ur-line" title="${safe(line)}">${safe(line)}</td>
             <td title="${safe(row.grant_agreement)}">
@@ -1194,6 +1195,108 @@ function expenseRights() {
     };
 }
 
+// ---------- Fields added through Customize Form ----------
+
+// An expense is a row of this record and, once saved, an Expense Item. A site can add fields
+// of its own to either. The list and the preview are drawn here and not by Frappe, so they
+// show those fields from here: the ones marked "In List View" on the row under the title, and
+// all of them in the preview. The server carries a field that both have under the same name
+// from the row to the Expense Item, see get_carried_fields in expense_item.py.
+const EXPENSE_ROW = "Expense Item Child Table";
+const RECORD = "Utilisation Record";
+const NEVER_SHOWN = ["Password", "Signature", "Geolocation", "Barcode"];
+const FILE_FIELDS = ["Attach", "Attach Image"];
+const LONG_FIELDS = ["Small Text", "Text", "Long Text", "Text Editor", "HTML Editor", "Markdown Editor", "Code", "JSON"];
+const MARKUP_FIELDS = ["Text Editor", "HTML Editor"];
+
+// The added fields of a doctype that hold a value, are not hidden and may be read by this
+// user. A row has no rights of its own: it follows the record.
+function addedFields(doctype, rights_of = doctype) {
+    return (frappe.get_meta(doctype)?.fields || []).filter(df =>
+        df.is_custom_field
+        && !df.hidden
+        && !frappe.model.no_value_type.includes(df.fieldtype)
+        && !NEVER_SHOWN.includes(df.fieldtype)
+        && frappe.perm.has_perm(rights_of, cint(df.permlevel), "read")
+    );
+}
+
+// The value of an added field as plain text. Frappe's own formatters return HTML and leave
+// what was typed as it is, so the value is put together here and escaped where it is shown.
+function addedValue(df, value) {
+    if (df.fieldtype === "Check") return cint(value) ? __("Yes") : __("No");
+    if (value == null || value === "") return "";
+    switch (df.fieldtype) {
+        case "Date":
+        case "Datetime":
+            return frappe.datetime.str_to_user(value);
+        case "Currency":
+            return money(value);
+        case "Float":
+            return format_number(flt(value), null, cint(df.precision) || undefined);
+        case "Percent":
+            return `${format_number(flt(value), null, 2)}%`;
+        case "Int":
+            return String(cint(value));
+        case "Duration":
+            return frappe.utils.get_formatted_duration(value);
+        case "Rating": {
+            const out_of = cint(df.options) || 5;
+            return __("{0} out of {1}", [Math.round(flt(value) * out_of), out_of]);
+        }
+        case "Link":
+            return frappe.utils.get_link_title(df.options, value) || String(value);
+        default:
+            return MARKUP_FIELDS.includes(df.fieldtype)
+                ? new DOMParser().parseFromString(String(value), "text/html").body.textContent.trim()
+                : String(value);
+    }
+}
+
+const addedLabel = df => safe(__(df.label || df.fieldname));
+
+// The added fields of a row or an Expense Item as items of the preview.
+function addedItems(fields, doc) {
+    return fields.map(df => {
+        const file = FILE_FIELDS.includes(df.fieldtype) && receiptUrl(doc[df.fieldname]);
+        const value = file
+            ? `<a href="${safe(file)}" target="_blank" rel="noopener">${frappe.utils.icon("attachment", "xs")} ${safe(fileNameOf(file))}</a>`
+            : safe(addedValue(df, doc[df.fieldname]));
+        const item = previewItem(addedLabel(df), value);
+        return LONG_FIELDS.includes(df.fieldtype) ? `<div class="fms-ur-pv-wide">${item}</div>` : item;
+    }).join("");
+}
+
+// One line for the list: the added fields of the row that are marked "In List View" and have
+// something to show. A tick box is named only when it is ticked.
+function addedLine(row) {
+    const line = addedFields(EXPENSE_ROW, RECORD)
+        .filter(df => df.in_list_view && !FILE_FIELDS.includes(df.fieldtype))
+        .filter(df => (df.fieldtype === "Check" ? cint(row[df.fieldname]) : addedValue(df, row[df.fieldname])))
+        .map(df => `${addedLabel(df)}: ${safe(addedValue(df, row[df.fieldname]))}`)
+        .join(" \u00b7 ");
+    return line ? `<div class="fms-ur-notes fms-ur-added" title="${line}">${line}</div>` : "";
+}
+
+// Fields that only the Expense Item has are read from it once the preview is open. They are
+// read as a list: someone who may not see this Expense Item gets nothing back, not an error.
+function showExpenseItemFields(dialog, row) {
+    const item = row.utilisation_status !== "New" && row.expenditure_record_name;
+    if (!item || !frappe.model.can_read(EXPENSE_ITEM)) return;
+
+    const on_row = (frappe.get_meta(EXPENSE_ROW)?.fields || []).map(df => df.fieldname);
+    const fields = addedFields(EXPENSE_ITEM).filter(df => !on_row.includes(df.fieldname));
+    if (!fields.length) return;
+
+    frappe.db.get_list(EXPENSE_ITEM, {
+        filters: { name: item },
+        fields: fields.map(df => df.fieldname),
+        limit: 1
+    }).then(found => {
+        if (found?.length) dialog.$wrapper.find(".fms-ur-pv-grid").append(addedItems(fields, found[0]));
+    });
+}
+
 const previewItem = (label, value) => `
     <div class="fms-ur-pv-item">
         <div class="fms-ur-pv-label">${label}</div>
@@ -1234,6 +1337,7 @@ function expenseDetails(row, notice) {
                 ? `<a href="${safe(receipt)}" target="_blank" rel="noopener">${frappe.utils.icon("attachment", "xs")} ${safe(fileNameOf(receipt))}</a>`
                 : safe(row.receipt))}
             <div class="fms-ur-pv-wide">${previewItem(__("Notes"), safe(row.notes))}</div>
+            ${addedItems(addedFields(EXPENSE_ROW, RECORD), row)}
         </div>`;
 }
 
@@ -1281,6 +1385,7 @@ function showExpense(frm, row) {
     dialog.$wrapper.addClass("fms-ur-preview");
     dialog.$wrapper.find(".modal-title").after(pill(safe(status.label()), status.color));
     dialog.fields_dict.preview.$wrapper.html(expenseDetails(row, notice));
+    showExpenseItemFields(dialog, row);
     // The link to the full form leaves this page.
     dialog.$wrapper.on("click", ".fms-ur-pv-source a", () => dialog.hide());
 
