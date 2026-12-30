@@ -24,7 +24,7 @@
    "unique": 1
   },
   {
-   "description": "URL Format: https://www.example.com",
+   "description": "https:// is added if you leave it out.",
    "fieldname": "website_url",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -68,7 +68,7 @@
  "icon": "fa fa-edit",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-03-25 14:15:24.821360",
+ "modified": "2026-12-30 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Funder Management System",
  "name": "Organisation Details",
