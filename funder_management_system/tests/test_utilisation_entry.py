@@ -27,6 +27,7 @@ from funder_management_system.tests.test_logic_fixes import (
 from funder_management_system.utilisation_module.doctype.expense_item.expense_item import (
 	amend_expense_item,
 	create_utilisation_entries,
+	get_carried_fields,
 )
 from funder_management_system.utilisation_module.doctype.utilisation_record.utilisation_record import (
 	UtilisationRecord,
@@ -486,3 +487,106 @@ class TestTheFormTakesAddedFields(IntegrationTestCase):
 
 		self.assertEqual(fields[-1].fieldtype, "Section Break")
 		self.assertGreater(fields[-1].idx, balances)
+
+
+ROW = "Expense Item Child Table"
+ITEM = "Expense Item"
+PROGRAMME = "custom_fms_test_programme"
+OFFICE = "custom_fms_test_office"
+ROW_ONLY = "custom_fms_test_row_only"
+ITEM_ONLY = "custom_fms_test_item_only"
+
+
+def add_field(doctype, fieldname, **properties):
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+
+	create_custom_field(
+		doctype, {"fieldname": fieldname, "label": fieldname, "fieldtype": "Data", **properties}
+	)
+
+
+def remove_added_fields():
+	"""Adding a field changes the table, which is not rolled back with the test."""
+	# What the tests recorded goes first: dropping a column commits whatever is still open.
+	frappe.db.rollback()
+	fieldnames = (PROGRAMME, OFFICE, ROW_ONLY, ITEM_ONLY)
+	for doctype in (ROW, ITEM):
+		for name in frappe.get_all(
+			"Custom Field", {"dt": doctype, "fieldname": ["in", fieldnames]}, pluck="name"
+		):
+			frappe.delete_doc("Custom Field", name, force=True)
+		for column in set(frappe.db.get_table_columns(doctype)).intersection(fieldnames):
+			frappe.db.sql_ddl(f"alter table `tab{doctype}` drop column `{column}`")
+		frappe.clear_cache(doctype=doctype)
+	# The fields were committed when their columns were made, so taking them away is too.
+	frappe.db.commit()  # nosemgrep
+
+
+class TestAddedFieldsTravelWithAnExpense(IntegrationTestCase):
+	"""A field added through Customize Form to the expense row and to Expense Item, under the
+	same name, is carried from the row to the Expense Item and kept in step after that."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.addClassCleanup(remove_added_fields)
+		for doctype in (ROW, ITEM):
+			add_field(doctype, PROGRAMME, allow_on_submit=1)
+			add_field(doctype, OFFICE, default="Field office")
+		add_field(ROW, ROW_ONLY)
+		add_field(ITEM, ITEM_ONLY)
+
+	def record_one(self, **row):
+		fx = MoneyFixture()
+		ur = utilisation_doc(fx, [{"expense_title": "Books", "utilised_amount": 100, **row}])
+		ur.insert(ignore_permissions=True)
+		self.assertTrue(create_utilisation_entries(ur.name)["status"])
+		(item,) = expense_items(ur.name)
+		return ur.name, item
+
+	def row_values(self, urn, expense_item):
+		return frappe.db.get_value(
+			ROW,
+			{"parent": urn, "expenditure_record_name": expense_item},
+			[PROGRAMME, OFFICE, ROW_ONLY, "utilisation_status"],
+			as_dict=True,
+		)
+
+	def test_59_a_field_on_both_goes_from_the_row_to_the_expense_item(self):
+		# The site may have added fields of its own, so only these four are looked at.
+		carried = set(get_carried_fields())
+		self.assertEqual(carried.intersection({PROGRAMME, OFFICE, ROW_ONLY, ITEM_ONLY}), {PROGRAMME, OFFICE})
+
+		urn, item = self.record_one(**{PROGRAMME: "Schools", ROW_ONLY: "Stays on the row"})
+		stored = frappe.db.get_value(ITEM, item, [PROGRAMME, OFFICE, ITEM_ONLY], as_dict=True)
+		self.assertEqual(stored[PROGRAMME], "Schools")
+		# The row had none, so the Expense Item took its own default, and the row shows it.
+		self.assertEqual(stored[OFFICE], "Field office")
+		self.assertFalse(stored[ITEM_ONLY])
+
+		row = self.row_values(urn, item)
+		self.assertEqual(row[PROGRAMME], "Schools")
+		self.assertEqual(row[OFFICE], "Field office")
+		self.assertEqual(row[ROW_ONLY], "Stays on the row")
+
+	def test_60_the_row_follows_a_change_on_the_submitted_expense_item(self):
+		urn, item = self.record_one(**{PROGRAMME: "Schools"})
+
+		doc = frappe.get_doc(ITEM, item)
+		doc.set(PROGRAMME, "Health")
+		doc.save(ignore_permissions=True)
+
+		row = self.row_values(urn, item)
+		self.assertEqual(row[PROGRAMME], "Health")
+		self.assertEqual(row.utilisation_status, "Submitted")
+
+	def test_61_a_corrected_copy_keeps_the_added_fields(self):
+		urn, item = self.record_one(**{PROGRAMME: "Schools", ROW_ONLY: "Stays on the row"})
+
+		corrected = amend_expense_item(item, {"utilised_amount": 60})
+		self.assertEqual(frappe.db.get_value(ITEM, corrected, PROGRAMME), "Schools")
+
+		row = self.row_values(urn, corrected)
+		self.assertEqual(row[PROGRAMME], "Schools")
+		self.assertEqual(row[ROW_ONLY], "Stays on the row")
+		self.assertEqual(row.utilisation_status, "Amended")

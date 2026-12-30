@@ -3,6 +3,7 @@
 
 import frappe  # type: ignore
 from frappe import _  # type: ignore
+from frappe.model import no_value_fields, table_fields  # type: ignore
 from frappe.model.document import Document  # type: ignore
 from frappe.utils import cstr, escape_html, flt, formatdate, getdate  # type: ignore
 
@@ -159,6 +160,7 @@ def create_utilisation_entries(document_name: str):
 		}
 
 	utilisation_entries = []
+	carried_fields = get_carried_fields()
 	save_point = "create_utilisation_entries"
 	frappe.db.savepoint(save_point)
 	try:
@@ -177,6 +179,10 @@ def create_utilisation_entries(document_name: str):
 			expense_item_doc.financial_year = row.financial_year
 			expense_item_doc.receipt = row.receipt
 			expense_item_doc.notes = row.notes
+			for fieldname in carried_fields:
+				# An empty one is left to the default the Expense Item has for it.
+				if row.get(fieldname) not in (None, ""):
+					expense_item_doc.set(fieldname, row.get(fieldname))
 			expense_item_doc.urn = ur_doc.name
 			expense_item_doc.insert(ignore_permissions=True)
 			# Link the row first so that on_submit finds it and marks it as submitted.
@@ -267,6 +273,23 @@ def amend_expense_item(expense_item: str, changes: str | dict | None = None):
 
 	logger.info(f"{frappe.session.user} amended expense item {source.name} as {amended.name}")
 	return amended.name
+
+
+def get_carried_fields() -> list[str]:
+	"""Fields added through Customize Form that an expense takes from its row to its Expense Item.
+
+	The fields of the app are copied by name where an expense is created and kept in step. A
+	site can add its own to both doctypes: one that the row and the Expense Item hold under
+	the same fieldname is carried along with them.
+	"""
+	on_expense_item = {field.fieldname for field in frappe.get_meta("Expense Item").get_custom_fields()}
+	return [
+		field.fieldname
+		for field in frappe.get_meta("Expense Item Child Table").get_custom_fields()
+		if field.fieldname in on_expense_item
+		and field.fieldtype not in no_value_fields
+		and field.fieldtype not in table_fields
+	]
 
 
 def get_expense_detail_errors(doc):
@@ -414,6 +437,8 @@ def sync_utilisation_row(expense_item, status):
 			row.quarters = expense_item.quarters
 			row.receipt = expense_item.receipt
 			row.notes = expense_item.notes
+			for fieldname in get_carried_fields():
+				row.set(fieldname, expense_item.get(fieldname))
 			logger.info(f"Utilisation Child Table record updated: {row.name} -> {status}")
 			break
 
