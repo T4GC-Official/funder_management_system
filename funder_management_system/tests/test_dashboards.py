@@ -282,6 +282,62 @@ class TestDashboardFigures(IntegrationTestCase):
 		chart = donor_acquisition_ma.get_leads_by_category([year])
 
 		self.assertEqual(chart_values(chart), {"Not Set": [2]})
+		# The page opens the list of these leads by the stored value, which is none.
+		self.assertEqual(chart["keys"], [None])
+
+	def test_46_stages_are_listed_in_pipeline_order_with_the_empty_ones(self):
+		year = make_fy(random_fy_start_year())
+		for stage in ("Dropped Lead", "Hot Lead", "Hot Lead", "New Lead"):
+			make_lead(make_org(), stage=stage, financial_year=year)
+
+		chart = donor_acquisition_ma.get_leads_by_lead_stages([year])
+
+		self.assertEqual(
+			chart["labels"],
+			["New Lead", "Warm Lead", "Hot Lead", "Confirmed Lead", "Cold Lead", "Dropped Lead"],
+		)
+		self.assertEqual(chart["keys"], chart["labels"])
+		self.assertEqual(chart["datasets"][0]["values"], [1, 0, 2, 0, 0, 1])
+
+	def test_47_cards_say_what_their_figures_are_made_of(self):
+		year = make_fy(random_fy_start_year())
+		for stage in ("Confirmed Lead", "Cold Lead", "Dropped Lead", "Warm Lead"):
+			make_lead(make_org(), stage=stage, financial_year=year)
+
+		cards = {card["label"]: card for card in donor_acquisition_ma.get_number_cards([year])}
+
+		self.assertEqual(cards["Total Leads"]["value"], 4)
+		self.assertEqual(cards["Total Leads"]["footer"], f"Reached out to in {year}")
+		self.assertEqual(cards["Conversion Rate"]["value"], "25.00")
+		self.assertEqual(cards["Conversion Rate"]["footer"], "1 of 4 leads are confirmed")
+		self.assertEqual(cards["Churn Rate"]["value"], "50.00")
+		self.assertEqual(cards["Churn Rate"]["footer"], "2 of 4 leads are cold or dropped")
+
+		both = donor_acquisition_ma.get_number_cards([year, make_fy(random_fy_start_year())])
+		self.assertEqual(both[0]["footer"], "Reached out to in 2 financial years")
+
+		# A year with no leads has nothing to explain.
+		empty = make_fy(random_fy_start_year())
+		for card in donor_acquisition_ma.get_number_cards([empty]):
+			self.assertFalse(card["footer"], card["label"])
+
+	def test_48_other_lead_charts_put_the_largest_group_first(self):
+		year = make_fy(random_fy_start_year())
+		small, large = (
+			frappe.get_doc({"doctype": "Category", "category": f"Category {uid()}"}).insert(
+				ignore_permissions=True
+			)
+			for _ in range(2)
+		)
+		make_lead(make_org(), financial_year=year, lead_category=small.name)
+		for _ in range(2):
+			make_lead(make_org(), financial_year=year, lead_category=large.name)
+
+		chart = donor_acquisition_ma.get_leads_by_category([year])
+
+		self.assertEqual(chart["labels"], [large.name, small.name])
+		self.assertEqual(chart["keys"], [large.name, small.name])
+		self.assertEqual(chart["datasets"][0]["values"], [2, 1])
 
 
 class TestOneCurrency(IntegrationTestCase):

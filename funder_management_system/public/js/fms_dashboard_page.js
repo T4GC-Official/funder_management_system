@@ -30,6 +30,7 @@ frappe.fms.DashboardPage = class DashboardPage {
 		this.charts = [];
 		this.load_count = 0;
 		this.has_loaded = false;
+		this.loaded_years = "";
 
 		this.page = frappe.ui.make_app_page({
 			parent: wrapper,
@@ -75,6 +76,7 @@ frappe.fms.DashboardPage = class DashboardPage {
 		// Frappe keeps every visited page in the document, so ids would clash between dashboards.
 		this.content = $('<div style="padding-left: 30px;"></div>').appendTo(this.page.body);
 
+		// There is no button to press after picking a year: the figures follow the filter.
 		this.filter_area = $(`
 			<div class="filter-cards-wrapper mt-1 mb-4">
 				<div class="card no-border no-shadow">
@@ -83,14 +85,20 @@ frappe.fms.DashboardPage = class DashboardPage {
 							<div class="col-md-4">
 								<div class="fms-financial-year-field"></div>
 							</div>
-							<div class="col-md-4 mb-4 text-end">
-								<button class="btn btn-primary fms-generate-dashboard">Generate Dashboard</button>
-							</div>
+							<div class="col-md-6 mb-4 text-muted small fms-dashboard-filter-note"></div>
 						</div>
 					</div>
 				</div>
 			</div>
 		`).appendTo(this.content);
+		this.filter_area
+			.find(".fms-dashboard-filter-note")
+			.text(__("The figures follow the year. Refresh reads them again."));
+
+		this.empty_area = $('<p class="text-muted fms-dashboard-empty mb-4"></p>')
+			.text(__("Select a financial year to see the figures."))
+			.hide()
+			.appendTo(this.content);
 
 		this.cards_area = $('<div class="number-cards-wrapper mb-4"></div>').appendTo(
 			this.content
@@ -98,8 +106,6 @@ frappe.fms.DashboardPage = class DashboardPage {
 		this.charts_area = $('<div class="fms-charts-wrapper row mb-4"></div>').appendTo(
 			this.content
 		);
-
-		this.filter_area.find(".fms-generate-dashboard").on("click", () => this.generate());
 	}
 
 	load_financial_years() {
@@ -135,6 +141,31 @@ frappe.fms.DashboardPage = class DashboardPage {
 			},
 			render_input: true,
 		});
+
+		// A year can be picked from the list, removed by its cross or removed with Backspace.
+		// The control redraws its years as it handles each of these, so the cross that was
+		// clicked is gone by the time the click gets here: any click or key in the control is
+		// taken as a possible change, and years_changed() looks at what is picked now.
+		// The control needs a moment to take the value.
+		this.year_control.$wrapper.on("click keyup awesomplete-selectcomplete", () => {
+			setTimeout(() => this.years_changed(), 100);
+		});
+	}
+
+	// Loads the figures again when the years picked are not the years on screen.
+	years_changed() {
+		const years = this.selected_years();
+		if (years.join("|") === this.loaded_years) {
+			return;
+		}
+		if (!years.length) {
+			this.load_count += 1;
+			this.loaded_years = "";
+			this.clear();
+			this.empty_area.show();
+			return;
+		}
+		this.generate();
 	}
 
 	selected_years() {
@@ -152,7 +183,9 @@ frappe.fms.DashboardPage = class DashboardPage {
 		// A reply that arrives after a newer load has started is ignored.
 		this.load_count += 1;
 		this.has_loaded = true;
+		this.loaded_years = years.join("|");
 
+		this.empty_area.hide();
 		this.clear();
 		this.load_cards(years, this.load_count);
 		this.load_charts(years, this.load_count);
@@ -205,7 +238,12 @@ frappe.fms.DashboardPage = class DashboardPage {
 				method: chart.method,
 				args: { financial_years: years },
 				callback: (r) => {
-					if (load_count === this.load_count) {
+					if (load_count !== this.load_count) {
+						return;
+					}
+					if (chart.type === "bar-list") {
+						this.draw_bar_list(box, chart, r.message, years);
+					} else {
 						this.draw_chart(box, chart, r.message);
 					}
 				},
@@ -250,5 +288,74 @@ frappe.fms.DashboardPage = class DashboardPage {
 		}
 
 		this.charts.push(new frappe.Chart(box.get(0), options));
+	}
+
+	// One series as a list of bars: a name, a bar and a number on each line. It reads in the
+	// order the server sends, so a ranking or the steps of a pipeline stay in their order, and
+	// long names are not cut off as they are under the columns of a chart.
+	//
+	// With `chart.link` each line opens the list of the records it counts:
+	//   { doctype, field, years_field }   field may be "Child DocType.fieldname"
+	draw_bar_list(box, chart, data, years) {
+		const values = (data && data.datasets && data.datasets[0] && data.datasets[0].values) || [];
+		const labels = (data && data.labels) || [];
+		const keys = (data && data.keys) || labels;
+
+		box.empty().addClass("fms-bar-list-box");
+		$('<div class="fms-bar-list-title"></div>').text(chart.title).appendTo(box);
+		if (chart.subtitle) {
+			$('<div class="fms-bar-list-subtitle"></div>').text(chart.subtitle).appendTo(box);
+		}
+
+		if (!labels.length || !values.some((value) => value > 0)) {
+			$('<p class="text-muted fms-bar-list-none"></p>')
+				.text(__("No leads to show for this selection."))
+				.appendTo(box);
+			return;
+		}
+
+		const largest = Math.max(...values, 1);
+		const list = $('<div class="fms-bar-list" role="list"></div>').appendTo(box);
+
+		labels.forEach((label, index) => {
+			const value = values[index] || 0;
+			const can_open = chart.link && value > 0;
+			const row = $(can_open ? '<a href="#" role="listitem"></a>' : '<div role="listitem"></div>')
+				.addClass("fms-bar-row")
+				.appendTo(list);
+
+			$('<span class="fms-bar-name"></span>').text(label).attr("title", label).appendTo(row);
+			// The number sits at the end of its bar. The longest bar leaves room for it.
+			$('<span class="fms-bar-area"></span>')
+				.append(
+					$('<span class="fms-bar-fill"></span>').css(
+						"width",
+						`calc((100% - 44px) * ${value / largest})`
+					)
+				)
+				.append($('<span class="fms-bar-value"></span>').text(value))
+				.appendTo(row);
+
+			if (can_open) {
+				row.attr("title", __("Open these leads in the list")).on("click", (e) => {
+					e.preventDefault();
+					this.open_list(chart.link, keys[index], years);
+				});
+			}
+		});
+
+		if (chart.link) {
+			$('<div class="fms-bar-list-note"></div>')
+				.text(__("Select a bar to open those leads in the list."))
+				.appendTo(box);
+		}
+	}
+
+	open_list(link, key, years) {
+		const filters = { [link.field]: key === null || key === undefined ? ["is", "not set"] : key };
+		if (link.years_field) {
+			filters[link.years_field] = ["in", years];
+		}
+		frappe.set_route("List", link.doctype, filters);
 	}
 };

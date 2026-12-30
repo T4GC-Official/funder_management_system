@@ -1,0 +1,460 @@
+/*
+ * Organisation Lead form: the lead in cards on the left, its donor and its history on the
+ * right. Frappe loads this file with the form. Every rule for the page starts from the page of
+ * this form, so nothing else in the desk changes.
+ *
+ * The sections stay where Frappe builds them. They are placed with a grid, by field name:
+ *   progress_status_section … stage_note_section   Stage, three sections drawn as one card
+ *   organisation_details_section                   Organisation
+ *   other_details_section, purpose_section         About this lead, two sections, one card
+ *   organisation_poc_details_section               Contacts
+ *   compliance_checklist_section                   Compliance Checklist
+ *   section_break_wzuj                             the cards on the right
+ *   more_details_section                           empty; a field added at the end lands here
+ *
+ * Fields added through Customize Form keep the design: a field joins the card of its section, a
+ * new section is a card of its own, and with a Tab Break the two columns move into the tab.
+ */
+
+[data-page-route="Organisation Lead"] {
+	--fms-lead-page: var(--subtle-accent);
+	--fms-lead-ink: var(--gray-900);
+	--fms-lead-track: var(--gray-200);
+	--fms-lead-outline: var(--gray-300);
+	--fms-lead-radius: 12px;
+	min-height: calc(100vh - var(--navbar-height));
+	background: var(--fms-lead-page);
+}
+
+[data-theme="dark"] [data-page-route="Organisation Lead"] {
+	--fms-lead-page: var(--bg-color);
+	--fms-lead-ink: var(--gray-50);
+	--fms-lead-track: var(--gray-700);
+	--fms-lead-outline: var(--gray-600);
+}
+
+[data-page-route="Organisation Lead"] .page-head,
+[data-page-route="Organisation Lead"] .form-footer .activity-title,
+[data-page-route="Organisation Lead"] .form-footer .activity-title .timeline-actions {
+	background: var(--fms-lead-page);
+}
+
+/* ---------- The two columns ---------- */
+
+/* The layout follows the width of the form, not of the window: the sidebar can be closed. */
+[data-page-route="Organisation Lead"] .form-layout {
+	container: fms-lead / inline-size;
+}
+
+/* The sections sit in the page of the form or, once the form has a Tab Break, in a tab. The
+   columns are made where the cards on the right are. A tab that is not open stays hidden.
+
+   The rows are more than a form will have sections, so added sections find a row. The last row
+   takes up what the right column is taller by, so the cards on the left are not stretched. */
+[data-page-route="Organisation Lead"] .std-form-layout > .form-layout > .form-page,
+[data-page-route="Organisation Lead"] .std-form-layout > .form-layout > .form-page > .tab-content > .tab-pane.active:has(> [data-fieldname="section_break_wzuj"]) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) clamp(280px, 33%, 340px);
+	grid-template-rows: repeat(30, auto) 1fr;
+	column-gap: 24px;
+	align-items: start;
+}
+
+[data-page-route="Organisation Lead"] .std-form-layout > .form-layout > .form-page {
+	background: none;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > * {
+	grid-column: 1;
+	min-width: 0;
+}
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_wzuj"] {
+	grid-column: 2;
+	grid-row: 1 / -1;
+}
+
+/* With tabs, the list of tabs and the open tab take the whole width. */
+[data-page-route="Organisation Lead"] .form-page > .form-tabs-list,
+[data-page-route="Organisation Lead"] .form-page > .form-tab-content {
+	grid-column: 1 / -1;
+}
+
+[data-page-route="Organisation Lead"] .form-page > .form-tabs-list {
+	margin-bottom: 16px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-lead-radius);
+}
+
+/* ---------- Cards ---------- */
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section {
+	position: relative;
+	margin: 0 0 16px;
+	padding: 20px 12px 4px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-lead-radius);
+}
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section > .section-body {
+	margin-top: 0;
+}
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section .form-column {
+	padding: 0 8px;
+}
+
+/* A card made of several sections. Two sections are joined only while they are next to each
+   other: a section added between them is a card of its own, and so are the two it parts. */
+@supports selector(:has(+ *)) {
+	[data-page-route="Organisation Lead"] [data-fieldname="progress_status_section"]:has(+ [data-fieldname="stage_fields_section"]),
+	[data-page-route="Organisation Lead"] [data-fieldname="stage_fields_section"]:has(+ [data-fieldname="stage_note_section"]),
+	[data-page-route="Organisation Lead"] [data-fieldname="other_details_section"]:has(+ [data-fieldname="purpose_section"]) {
+		margin-bottom: 0;
+		padding-bottom: 0;
+		border-bottom: 0;
+		border-bottom-right-radius: 0;
+		border-bottom-left-radius: 0;
+	}
+
+	[data-page-route="Organisation Lead"] [data-fieldname="progress_status_section"] + [data-fieldname="stage_fields_section"],
+	[data-page-route="Organisation Lead"] [data-fieldname="stage_fields_section"] + [data-fieldname="stage_note_section"],
+	[data-page-route="Organisation Lead"] [data-fieldname="other_details_section"] + [data-fieldname="purpose_section"] {
+		padding-top: 0;
+		border-top: 0;
+		border-top-left-radius: 0;
+		border-top-right-radius: 0;
+	}
+}
+
+/* The right column holds cards of its own. */
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_wzuj"] {
+	margin: 0;
+	padding: 0;
+	background: none;
+	border: 0;
+}
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_wzuj"] .form-column {
+	padding: 0;
+}
+
+/* A field added to the right column is a card of its own, as wide as the column. */
+[data-page-route="Organisation Lead"] [data-fieldname="section_break_wzuj"] .form-column > form > .frappe-control:not([data-fieldname="donor_card"], [data-fieldname="lead_history_view"], [data-fieldname="table_lead_history"]) {
+	max-width: none;
+	margin-bottom: 16px;
+	padding: 16px 20px 4px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-lead-radius);
+}
+
+/* The history is drawn from this table by the form, in full and not editable. */
+[data-page-route="Organisation Lead"] .frappe-control[data-fieldname="table_lead_history"] {
+	display: none;
+}
+
+/* ---------- Card heads ---------- */
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section > .section-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	margin: 0 0 16px;
+	padding: 0 8px;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 22px;
+	color: var(--heading-color);
+}
+
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section > .section-head:not(.collapsible) {
+	cursor: default;
+}
+
+/* The cards on the right carry their own titles, and the contacts table sits under its card's. */
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section[data-fieldname="section_break_wzuj"] > .section-head,
+[data-page-route="Organisation Lead"] .frappe-control[data-fieldname="assigned_poc"] .grid-field > .control-label {
+	display: none;
+}
+
+/* The note of a card sits to the right of its title. */
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section > .form-section-description {
+	position: absolute;
+	top: 23px;
+	right: 20px;
+	flex: none;
+	width: auto;
+	max-width: 60%;
+	margin: 0;
+	padding: 0;
+	font-size: 12px;
+	text-align: right;
+	color: var(--text-muted);
+}
+
+/* ---------- Fields ---------- */
+
+/* One line of choices to start with; the box grows as more are picked. */
+[data-page-route="Organisation Lead"] .form-page .table-multiselect {
+	min-height: 44px;
+}
+
+/* What comes from the organisation record reads as text, not as a field to fill in. */
+[data-page-route="Organisation Lead"] [data-fieldname="website_url"] .like-disabled-input,
+[data-page-route="Organisation Lead"] [data-fieldname="official_email"] .like-disabled-input,
+[data-page-route="Organisation Lead"] [data-fieldname="pan_card"] .like-disabled-input {
+	min-height: 28px;
+	padding: 4px 0;
+	overflow-wrap: anywhere;
+	color: var(--text-color);
+	background: none;
+}
+
+/* ---------- The stage path ---------- */
+
+[data-page-route="Organisation Lead"] .fms-lead-path {
+	display: flex;
+	gap: 16px;
+	align-items: flex-start;
+	margin-bottom: 16px;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-steps {
+	display: flex;
+	flex: 1;
+	gap: 6px;
+	min-width: 0;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-step {
+	flex: 1;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-step-bar {
+	height: 4px;
+	margin-bottom: 6px;
+	background: var(--fms-lead-track);
+	border-radius: 2px;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-step-name {
+	overflow: hidden;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-step.is-reached .fms-lead-step-bar {
+	background: var(--fms-lead-ink);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-step.is-reached .fms-lead-step-name {
+	color: var(--heading-color);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-step.is-current .fms-lead-step-name {
+	font-weight: 600;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-closed {
+	flex: none;
+	padding-left: 16px;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+	border-left: 1px solid var(--border-color);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-closed-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 4px;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-closed-chip {
+	padding: 1px 8px;
+	font-weight: 500;
+	white-space: nowrap;
+	border: 1px solid var(--fms-lead-outline);
+	border-radius: 999px;
+}
+
+/* ---------- The cards on the right ---------- */
+
+[data-page-route="Organisation Lead"] .fms-lead-card {
+	margin-bottom: 16px;
+	padding: 20px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--fms-lead-radius);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 12px;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 22px;
+	color: var(--heading-color);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-card-text,
+[data-page-route="Organisation Lead"] .fms-lead-card-foot {
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-card-foot {
+	margin-top: 14px;
+	padding: 10px 12px;
+	background: var(--subtle-fg);
+	border-radius: 8px;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-card .btn {
+	margin-top: 12px;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-donor-name {
+	margin-bottom: 4px;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+	color: var(--heading-color);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-entry {
+	padding: 14px 0;
+	border-top: 1px solid var(--border-color);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-card-head + .fms-lead-entry {
+	padding-top: 0;
+	border-top: 0;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-entry:last-of-type {
+	padding-bottom: 0;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-entry-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-entry-date,
+[data-page-route="Organisation Lead"] .fms-lead-entry-about {
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-entry-about {
+	margin-top: 6px;
+}
+
+[data-page-route="Organisation Lead"] .fms-lead-entry-note {
+	margin-top: 6px;
+	font-size: 12px;
+	line-height: 18px;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	color: var(--text-color);
+}
+
+/* ---------- A narrow form ---------- */
+
+/* One column: the lead, then its donor and history. */
+@container fms-lead (max-width: 860px) {
+	[data-page-route="Organisation Lead"] .std-form-layout > .form-layout > .form-page,
+	[data-page-route="Organisation Lead"] .std-form-layout > .form-layout > .form-page > .tab-content > .tab-pane.active:has(> [data-fieldname="section_break_wzuj"]) {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: none;
+	}
+
+	/* Last, also after a section that was added at the end. */
+	[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > [data-fieldname="section_break_wzuj"] {
+		grid-column: 1;
+		grid-row: auto;
+		order: 1;
+	}
+}
+
+@container fms-lead (max-width: 620px) {
+	[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section .form-column {
+		flex: 0 0 100%;
+		max-width: 100%;
+	}
+
+	[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section > .form-section-description {
+		position: static;
+		max-width: none;
+		margin: -10px 8px 14px;
+		text-align: left;
+	}
+
+	[data-page-route="Organisation Lead"] .fms-lead-path {
+		flex-direction: column;
+	}
+
+	[data-page-route="Organisation Lead"] .fms-lead-closed {
+		padding-left: 0;
+		border-left: 0;
+	}
+}
+
+/* ---------- The question at Save ---------- */
+
+/* A dialog is drawn outside the page of the form, so these start from the dialog itself. */
+.fms-lead-ask .fms-lead-ask-text {
+	margin-bottom: 14px;
+}
+
+.fms-lead-ask .fms-lead-ask-details {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px 16px;
+	padding: 14px;
+	background: var(--subtle-fg);
+	border-radius: 8px;
+}
+
+.fms-lead-ask .fms-lead-ask-label {
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+}
+
+.fms-lead-ask .fms-lead-ask-value {
+	overflow-wrap: anywhere;
+	color: var(--text-color);
+}
+
+.fms-lead-ask .fms-lead-ask-note {
+	margin: 14px 0 0;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--text-muted);
+}
+
+@media (max-width: 480px) {
+	.fms-lead-ask .fms-lead-ask-details {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

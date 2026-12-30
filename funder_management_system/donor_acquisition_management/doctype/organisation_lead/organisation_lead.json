@@ -8,51 +8,132 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "progress_status_section",
+  "stage_path",
+  "stage_fields_section",
+  "lead_stage",
+  "column_break_owrr",
+  "financial_year_of_reachout",
+  "column_break_stage",
+  "lead_category",
+  "stage_note_section",
+  "disposition_note",
   "organisation_details_section",
   "organisation_id",
   "lead_name",
   "naming_series",
-  "website_url",
-  "column_break_fxvu",
   "official_email",
+  "column_break_fxvu",
+  "website_url",
   "pan_card",
   "other_details_section",
   "thematic_area",
-  "lead_category",
-  "purpose_of_funding",
   "column_break_vwez",
   "source_of_connection",
-  "financial_year_of_reachout",
-  "progress_status_section",
-  "lead_stage",
-  "column_break_owrr",
-  "disposition_note",
+  "purpose_section",
+  "purpose_of_funding",
   "organisation_poc_details_section",
   "assigned_poc",
   "compliance_checklist_section",
   "compliance_checklist",
   "section_break_wzuj",
-  "table_lead_history"
+  "donor_card",
+  "lead_history_view",
+  "table_lead_history",
+  "more_details_section"
  ],
  "fields": [
   {
-   "fieldname": "organisation_details_section",
+   "description": "A change is added to the history when you save",
+   "fieldname": "progress_status_section",
    "fieldtype": "Section Break",
-   "label": "Organisation Details"
+   "label": "Stage"
   },
   {
-   "fieldname": "naming_series",
+   "fieldname": "stage_path",
+   "fieldtype": "HTML",
+   "print_hide": 1
+  },
+  {
+   "fieldname": "stage_fields_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "New Lead",
+   "fieldname": "lead_stage",
    "fieldtype": "Select",
-   "label": "Lead ID",
-   "options": "LEAD-.YYYY.-",
+   "in_filter": 1,
+   "in_preview": 1,
+   "in_standard_filter": 1,
+   "label": "Lead Stage",
+   "options": "New Lead\nWarm Lead\nHot Lead\nConfirmed Lead\nCold Lead\nDropped Lead"
+  },
+  {
+   "fieldname": "column_break_owrr",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "A new lead starts on the current year.",
+   "fieldname": "financial_year_of_reachout",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Financial Year of Reachout",
+   "options": "Financial Year",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_stage",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "lead_category",
+   "fieldtype": "Link",
+   "in_filter": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Lead Category",
+   "options": "Category"
+  },
+  {
+   "fieldname": "stage_note_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "Kept in the history with the stage, category and year.",
+   "fieldname": "disposition_note",
+   "fieldtype": "Small Text",
+   "label": "Lead Stage Note"
+  },
+  {
+   "description": "Details come from the organisation record",
+   "fieldname": "organisation_details_section",
+   "fieldtype": "Section Break",
+   "label": "Organisation"
+  },
+  {
+   "fieldname": "organisation_id",
+   "fieldtype": "Link",
+   "label": "Organisation",
+   "options": "Organisation Details",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "organisation_id.organisation_name",
+   "fieldname": "lead_name",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "in_list_view": 1,
+   "label": "Organisation Name",
    "read_only": 1
   },
   {
-   "fetch_from": "organisation_id.website_url",
-   "fieldname": "website_url",
-   "fieldtype": "Data",
-   "label": "Website URL",
-   "options": "URL",
+   "default": "LEAD-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Lead ID",
+   "options": "LEAD-.YYYY.-",
    "read_only": 1
   },
   {
@@ -64,6 +145,18 @@
    "read_only": 1
   },
   {
+   "fieldname": "column_break_fxvu",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fetch_from": "organisation_id.website_url",
+   "fieldname": "website_url",
+   "fieldtype": "Data",
+   "label": "Website URL",
+   "options": "URL",
+   "read_only": 1
+  },
+  {
    "fetch_from": "organisation_id.pan_card",
    "fieldname": "pan_card",
    "fieldtype": "Data",
@@ -72,13 +165,9 @@
    "read_only": 1
   },
   {
-   "fieldname": "column_break_fxvu",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "other_details_section",
    "fieldtype": "Section Break",
-   "label": "Other Details"
+   "label": "About this lead"
   },
   {
    "fieldname": "thematic_area",
@@ -87,32 +176,35 @@
    "options": "Thematic Area Child"
   },
   {
+   "fieldname": "column_break_vwez",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "source_of_connection",
    "fieldtype": "Table MultiSelect",
    "label": "Source of Connection",
    "options": "Source of Connection Child"
   },
   {
-   "fieldname": "financial_year_of_reachout",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Financial Year of Reachout",
-   "options": "Financial Year"
+   "fieldname": "purpose_section",
+   "fieldtype": "Section Break"
   },
   {
-   "default": "New Lead",
-   "fieldname": "lead_stage",
-   "fieldtype": "Select",
-   "in_filter": 1,
-   "in_list_view": 1,
-   "in_preview": 1,
-   "in_standard_filter": 1,
-   "label": "Lead Stage",
-   "options": "New Lead\nWarm Lead\nHot Lead\nConfirmed Lead\nCold Lead\nDropped Lead"
+   "fieldname": "purpose_of_funding",
+   "fieldtype": "Small Text",
+   "label": "Purpose of Funding"
   },
   {
-   "fieldname": "column_break_vwez",
-   "fieldtype": "Column Break"
+   "description": "Only contacts of this organisation are offered",
+   "fieldname": "organisation_poc_details_section",
+   "fieldtype": "Section Break",
+   "label": "Contacts"
+  },
+  {
+   "fieldname": "assigned_poc",
+   "fieldtype": "Table",
+   "label": "Contacts",
+   "options": "POC Assigned"
   },
   {
    "collapsible": 1,
@@ -127,74 +219,35 @@
    "options": "Compliance Checklist Child"
   },
   {
-   "fieldname": "organisation_poc_details_section",
-   "fieldtype": "Section Break",
-   "label": "Organisation POC Details"
-  },
-  {
-   "fieldname": "assigned_poc",
-   "fieldtype": "Table",
-   "label": "Assigned POC",
-   "options": "POC Assigned"
-  },
-  {
-   "fieldname": "progress_status_section",
-   "fieldtype": "Section Break",
-   "label": "Progress Status"
-  },
-  {
-   "fieldname": "lead_category",
-   "fieldtype": "Link",
-   "in_filter": 1,
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "label": "Lead Category",
-   "options": "Category"
-  },
-  {
-   "fieldname": "organisation_id",
-   "fieldtype": "Link",
-   "label": "Select Organisation",
-   "options": "Organisation Details",
-   "reqd": 1
-  },
-  {
-   "fetch_from": "organisation_id.organisation_name",
-   "fieldname": "lead_name",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Lead Name",
-   "read_only": 1,
-   "reqd": 1
-  },
-  {
-   "fieldname": "column_break_owrr",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "section_break_wzuj",
    "fieldtype": "Section Break",
    "label": "Lead History"
   },
   {
+   "fieldname": "donor_card",
+   "fieldtype": "HTML",
+   "print_hide": 1
+  },
+  {
+   "fieldname": "lead_history_view",
+   "fieldtype": "HTML",
+   "print_hide": 1
+  },
+  {
    "fieldname": "table_lead_history",
    "fieldtype": "Table",
+   "label": "Lead History",
    "options": "Lead History"
   },
   {
-   "fieldname": "disposition_note",
-   "fieldtype": "Small Text",
-   "label": "Lead Stage Note"
-  },
-  {
-   "fieldname": "purpose_of_funding",
-   "fieldtype": "Small Text",
-   "label": "Purpose of Funding"
+   "fieldname": "more_details_section",
+   "fieldtype": "Section Break",
+   "label": "More details"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-06-26 05:38:59.099487",
+ "modified": "2026-12-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Donor Acquisition Management",
  "name": "Organisation Lead",

@@ -3,11 +3,36 @@
 
 import frappe  # type: ignore
 from frappe.model.document import Document  # type: ignore
-from frappe.utils import add_days, getdate, today  # type: ignore
+from frappe.utils import add_days, getdate, now_datetime, today  # type: ignore
+
+NEW_DONOR = "New Donor"
 
 
 class Donor(Document):
-	pass
+	"""What every donor starts with is set here, so a donor made by confirming a lead, by
+	the API or by Data Import is as complete as one saved from the form."""
+
+	def validate(self):
+		if not self.donor_status:
+			self.donor_status = NEW_DONOR
+		self.add_engagement_checklist()
+		self.write_history()
+
+	def add_engagement_checklist(self):
+		"""A new donor that brings no checklist gets every item of the master."""
+		if not self.is_new() or self.engagement_checklist_table:
+			return
+
+		for item in frappe.get_all("Engagement Checklist Master", pluck="name"):
+			self.append("engagement_checklist_table", {"item": item})
+
+	def write_history(self):
+		"""Add a line to the history when the status is not what the last line says."""
+		history = self.table_donor_history
+		if not history or history[-1].donor_status != self.donor_status:
+			self.append(
+				"table_donor_history", {"donor_status": self.donor_status, "changed_on": now_datetime()}
+			)
 
 
 def send_engagement_checklist_item_reminders():
