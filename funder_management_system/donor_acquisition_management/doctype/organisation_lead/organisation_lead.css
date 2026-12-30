@@ -89,6 +89,11 @@
 	border-radius: var(--fms-lead-radius);
 }
 
+/* Frappe hides the other tabs when only one has something to show. Then there is no list. */
+[data-page-route="Organisation Lead"] .form-page > .form-tabs-list:not(:has(.nav-item:not(.hide))) {
+	display: none;
+}
+
 /* ---------- Cards ---------- */
 
 [data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section {
@@ -106,6 +111,11 @@
 
 [data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section .form-column {
 	padding: 0 8px;
+}
+
+/* Frappe takes the bottom line off the last section of a form. Here the last one is a card. */
+[data-page-route="Organisation Lead"] :is(.form-page, .tab-pane) > .form-section.card-section.visible-section:last-child:not([data-fieldname="section_break_wzuj"]) {
+	border-bottom: 1px solid var(--border-color);
 }
 
 /* A card made of several sections. Two sections are joined only while they are next to each
